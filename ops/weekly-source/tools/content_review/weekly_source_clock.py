@@ -7,6 +7,7 @@ from functools import partial
 from tools.content_review.coordinator_lifecycle import start
 from tools.content_review.coordinator_heartbeat_transport import REVIEW, MAIN, HEARTBEAT
 from tools.content_review.inherited_source_recovery import approved_handover
+from tools.content_review.accounted_source_recovery import ACCOUNTED_HEAD, accounted_handover, retain_accounted
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
@@ -93,8 +94,15 @@ def run(repo, token, native):
     if record.exists() and json.loads(record.read_bytes())['native_run_id']==run_id:
         return {'status':'blocked','reason':'source_slot_already_armed','lease_started':False}
     from tools.content_review.weekly_stopped_source import reconcile_prior
-    state = reconcile_prior(repo,token,run_id,inspect(repo,run_id))
-    handover = False
+    state = inspect(repo,run_id)
+    accounted = state.get('review') == ACCOUNTED_HEAD
+    if accounted:
+        prior = inspect(repo,state['lease_run']) if state['lease_run'] else {}
+        if not prior or not accounted_handover(repo,token,state,prior):
+            return {'status':'blocked','reason':'accounted_recovery_preconditions_unverified','lease_started':False}
+    else:
+        state = reconcile_prior(repo,token,run_id,state)
+    handover = accounted
     if not state['requested_run_observed'] and state.get('lease_run') and state.get('pending_request'):
         prior_state = inspect(repo, state['lease_run'])
         handover = approved_handover(repo, state, prior_state)
@@ -120,7 +128,8 @@ def run(repo, token, native):
         if handover:
             heads = {REVIEW: state['review'], MAIN: state['main'], HEARTBEAT: state['heartbeat']}
             options['begin'] = partial(start, expected_heads=heads)
-        result=run_source(repo, token, native, OWNER, run_id, source=weekly_pass, **options)
+        source = retain_accounted if accounted else weekly_pass
+        result=run_source(repo, token, native, OWNER, run_id, source=source, **options)
     if result.get('status') in ('application_complete','deferred') and result.get('lease_release_confirmed') is True:
         check=inspect(repo,run_id)
         if check['receipt'] and not check['lease_run'] and check['current_application']!='running':
