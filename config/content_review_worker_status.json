@@ -8,7 +8,12 @@
   "global_low_watermark": 100,
   "soups_min_ready_batches": 0,
   "last_error": "reconciliation_hold",
-  "lease": null,
+  "lease": {
+    "owner": "weekly-source-processing",
+    "run_id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
+    "acquired_at": "2026-11-30T17:21:09.815084+00:00",
+    "expires_at": "2026-11-30T17:51:09.815084+00:00"
+  },
   "instructions": "docs/content_review_background_worker.md",
   "source_counts": {
     "weekly": 3,
@@ -99,7 +104,7 @@
     "source_release_holds": 6
   },
   "priority": "Protect human review time; complete mechanical preflight before manual relevance review.",
-  "last_started_at": "2026-11-30T15:17:45.309482Z",
+  "last_started_at": "2026-11-30T17:17:29.679825Z",
   "upstream_weekly_inventory": {
     "records": 4041,
     "preserved_initial_identities": 4041,
@@ -728,11 +733,11 @@
     "additional_removed_record_corrected": 1
   },
   "current_run": {
-    "run_id": "8e8223c9-ef6c-8331-a622-68e32b159876",
-    "application_status": "complete",
-    "started_at": "2026-11-30T15:17:45.309482+00:00",
-    "scheduled_for": "2026-11-30T15:17:00+00:00",
-    "observed_at": "2026-11-30T15:21:11.533533+00:00",
+    "run_id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
+    "application_status": "running",
+    "started_at": "2026-11-30T17:17:29.679825+00:00",
+    "scheduled_for": "2026-11-30T17:17:00+00:00",
+    "observed_at": "2026-11-30T17:21:09.815084+00:00",
     "request_counts": {
       "source": 0,
       "paid": 0,
@@ -740,21 +745,19 @@
     },
     "scheduler": {
       "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
-      "observed_at": "2026-11-30T15:21:11.533533+00:00",
+      "observed_at": "2026-11-30T17:21:09.815084+00:00",
       "is_enabled": true,
       "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
       "last_run": {
-        "id": "8e8223c9-ef6c-8331-a622-68e32b159876",
+        "id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
         "recorded_status": "in_progress",
-        "scheduled_for": "2026-11-30T15:17:00Z",
-        "started_at": "2026-11-30T15:17:45.309482Z",
+        "scheduled_for": "2026-11-30T17:17:00Z",
+        "started_at": "2026-11-30T17:17:29.679825Z",
         "completed_at": null
       }
-    },
-    "application_completed_at": "2026-11-30T15:26:13.205101+00:00",
-    "receipt": "config/content_review_run_receipts/8e8223c9-ef6c-8331-a622-68e32b159876.json"
+    }
   },
-  "last_heartbeat_at": "2026-11-30T15:21:11.533533+00:00",
+  "last_heartbeat_at": "2026-11-30T17:21:09.815084+00:00",
   "latest_publication_reconciliation": "config/content_review_publication_reconciliation/fcbcca29-9450-8326-8498-14d4caf66f3e.json",
   "openalex_owner_hold": {
     "retry_not_before": null,
@@ -3433,6 +3436,33 @@
       },
       "application_completed_at": "2026-11-30T14:28:40.825537+00:00",
       "receipt": "config/content_review_run_receipts/0bf1794f-2d34-8331-bf22-68f35a1af68d.json"
+    },
+    {
+      "run_id": "8e8223c9-ef6c-8331-a622-68e32b159876",
+      "application_status": "complete",
+      "started_at": "2026-11-30T15:17:45.309482+00:00",
+      "scheduled_for": "2026-11-30T15:17:00+00:00",
+      "observed_at": "2026-11-30T15:21:11.533533+00:00",
+      "request_counts": {
+        "source": 0,
+        "paid": 0,
+        "openalex": 0
+      },
+      "scheduler": {
+        "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
+        "observed_at": "2026-11-30T15:21:11.533533+00:00",
+        "is_enabled": true,
+        "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
+        "last_run": {
+          "id": "8e8223c9-ef6c-8331-a622-68e32b159876",
+          "recorded_status": "in_progress",
+          "scheduled_for": "2026-11-30T15:17:00Z",
+          "started_at": "2026-11-30T15:17:45.309482Z",
+          "completed_at": null
+        }
+      },
+      "application_completed_at": "2026-11-30T15:26:13.205101+00:00",
+      "receipt": "config/content_review_run_receipts/8e8223c9-ef6c-8331-a622-68e32b159876.json"
     }
   ],
   "source_attempts": {
