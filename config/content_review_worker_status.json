@@ -743,12 +743,7 @@
       "paid": 0,
       "openalex": 0
     },
-    "pending_source_request": {
-      "request_id": "0c6fd329c54890f578761ca56a7e2c326f8ee4dd1993de6ac2991566dcbde140",
-      "origin_run_id": "40481472-8018-8333-b219-0d3ed509472f",
-      "reserved_limit": 30,
-      "prepared_at": "2026-11-27T06:21:54.240071+00:00"
-    },
+    "pending_source_request": null,
     "scheduler": {
       "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
       "observed_at": "2026-11-30T10:21:17.927762+00:00",
@@ -761,7 +756,18 @@
         "started_at": "2026-11-30T10:16:31.080508Z",
         "completed_at": null
       }
-    }
+    },
+    "accounted_source_requests": [
+      {
+        "request_id": "0c6fd329c54890f578761ca56a7e2c326f8ee4dd1993de6ac2991566dcbde140",
+        "artifact_id": 15177067227,
+        "artifact_sha256": "9d16309847024a5f4b736f0dba0cec84ae529ee9082f916eefd019d4b409c0cb",
+        "native_run_id": 45951492607,
+        "requests": 21,
+        "origin_run_id": "40481472-8018-8333-b219-0d3ed509472f",
+        "charged_to_current_run": false
+      }
+    ]
   },
   "last_heartbeat_at": "2026-11-30T10:21:17.927762+00:00",
   "latest_publication_reconciliation": "config/content_review_publication_reconciliation/fcbcca29-9450-8326-8498-14d4caf66f3e.json",
