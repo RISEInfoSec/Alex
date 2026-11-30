@@ -55634,7 +55634,18 @@
           "content_sha256": "f9188109e92282c2267e5387744065e45efc57002e156bb960dc89ec92bf6ea9",
           "stage": "source_identity_reconciliation"
         }
-      ]
+      ],
+      "source_processing_history": [
+        {}
+      ],
+      "source_processing": {
+        "content_sha256": "f9188109e92282c2267e5387744065e45efc57002e156bb960dc89ec92bf6ea9",
+        "retrieval_status": "held",
+        "receipt": "config/content_review_source_receipts/0c6fd329c54890f578761ca56a7e2c326f8ee4dd1993de6ac2991566dcbde140.json",
+        "reason": "source_http_403",
+        "next_action": "Respect access/backoff; inspect retained partial evidence or repair the specific capability. Do not repeat completed retrieval.",
+        "evidence_sha256": []
+      }
     },
     {
       "candidate_id": "weekly-dde1173a07bda8e28203d261",
