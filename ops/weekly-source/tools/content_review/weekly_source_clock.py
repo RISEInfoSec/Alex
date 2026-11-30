@@ -97,7 +97,7 @@ def run(repo, token, native):
     handover = False
     if not state['requested_run_observed'] and state.get('lease_run') and state.get('pending_request'):
         prior_state = inspect(repo, state['lease_run'])
-        handover = approved_handover(state, prior_state)
+        handover = approved_handover(repo, state, prior_state)
     if record.exists():
         prior=json.loads(record.read_bytes())
         if prior['status']!='terminal_verified' and not (handover and prior['native_run_id']==state['lease_run']):
