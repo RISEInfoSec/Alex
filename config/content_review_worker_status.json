@@ -8,7 +8,12 @@
   "global_low_watermark": 100,
   "soups_min_ready_batches": 0,
   "last_error": "reconciliation_hold",
-  "lease": null,
+  "lease": {
+    "owner": "weekly-source-processing",
+    "run_id": "94d89c00-2bc4-8331-b119-f81f5df3b7a4",
+    "acquired_at": "2026-11-30T18:22:48.758746+00:00",
+    "expires_at": "2026-11-30T18:52:48.758746+00:00"
+  },
   "instructions": "docs/content_review_background_worker.md",
   "source_counts": {
     "weekly": 3,
@@ -99,7 +104,7 @@
     "source_release_holds": 6
   },
   "priority": "Protect human review time; complete mechanical preflight before manual relevance review.",
-  "last_started_at": "2026-11-30T17:17:29.679825Z",
+  "last_started_at": "2026-11-30T18:21:40.167945Z",
   "upstream_weekly_inventory": {
     "records": 4041,
     "preserved_initial_identities": 4041,
@@ -728,28 +733,15 @@
     "additional_removed_record_corrected": 1
   },
   "current_run": {
-    "run_id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
-    "application_status": "deferred",
-    "started_at": "2026-11-30T17:17:29.679825+00:00",
-    "scheduled_for": "2026-11-30T17:17:00+00:00",
-    "observed_at": "2026-11-30T17:21:09.815084+00:00",
+    "run_id": "94d89c00-2bc4-8331-b119-f81f5df3b7a4",
+    "application_status": "running",
+    "started_at": "2026-11-30T18:21:40.167945+00:00",
+    "scheduled_for": "2026-11-30T18:17:00+00:00",
+    "observed_at": "2026-11-30T18:22:48.758746+00:00",
     "request_counts": {
       "source": 0,
       "paid": 0,
       "openalex": 0
-    },
-    "scheduler": {
-      "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
-      "observed_at": "2026-11-30T17:21:09.815084+00:00",
-      "is_enabled": true,
-      "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
-      "last_run": {
-        "id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
-        "recorded_status": "in_progress",
-        "scheduled_for": "2026-11-30T17:17:00Z",
-        "started_at": "2026-11-30T17:17:29.679825Z",
-        "completed_at": null
-      }
     },
     "pending_source_request": {
       "request_id": "a406a5414c905d4ee4c8ace7d158686f2b2f6eae2a242e0bcd5d66a26007cb66",
@@ -757,10 +749,21 @@
       "reserved_limit": 30,
       "prepared_at": "2026-11-30T17:21:55.474224+00:00"
     },
-    "application_completed_at": "2026-11-30T17:25:02.650271+00:00",
-    "receipt": "config/content_review_run_receipts/c68acc9c-ceb4-8331-9e4f-b9c4496ad152.json"
+    "scheduler": {
+      "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
+      "observed_at": "2026-11-30T18:22:48.758746+00:00",
+      "is_enabled": true,
+      "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
+      "last_run": {
+        "id": "94d89c00-2bc4-8331-b119-f81f5df3b7a4",
+        "recorded_status": "in_progress",
+        "scheduled_for": "2026-11-30T18:17:00Z",
+        "started_at": "2026-11-30T18:21:40.167945Z",
+        "completed_at": null
+      }
+    }
   },
-  "last_heartbeat_at": "2026-11-30T17:21:09.815084+00:00",
+  "last_heartbeat_at": "2026-11-30T18:22:48.758746+00:00",
   "latest_publication_reconciliation": "config/content_review_publication_reconciliation/fcbcca29-9450-8326-8498-14d4caf66f3e.json",
   "openalex_owner_hold": {
     "retry_not_before": null,
@@ -3474,6 +3477,39 @@
       },
       "application_completed_at": "2026-11-30T15:26:13.205101+00:00",
       "receipt": "config/content_review_run_receipts/8e8223c9-ef6c-8331-a622-68e32b159876.json"
+    },
+    {
+      "run_id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
+      "application_status": "deferred",
+      "started_at": "2026-11-30T17:17:29.679825+00:00",
+      "scheduled_for": "2026-11-30T17:17:00+00:00",
+      "observed_at": "2026-11-30T17:21:09.815084+00:00",
+      "request_counts": {
+        "source": 0,
+        "paid": 0,
+        "openalex": 0
+      },
+      "scheduler": {
+        "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
+        "observed_at": "2026-11-30T17:21:09.815084+00:00",
+        "is_enabled": true,
+        "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
+        "last_run": {
+          "id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
+          "recorded_status": "in_progress",
+          "scheduled_for": "2026-11-30T17:17:00Z",
+          "started_at": "2026-11-30T17:17:29.679825Z",
+          "completed_at": null
+        }
+      },
+      "pending_source_request": {
+        "request_id": "a406a5414c905d4ee4c8ace7d158686f2b2f6eae2a242e0bcd5d66a26007cb66",
+        "origin_run_id": "c68acc9c-ceb4-8331-9e4f-b9c4496ad152",
+        "reserved_limit": 30,
+        "prepared_at": "2026-11-30T17:21:55.474224+00:00"
+      },
+      "application_completed_at": "2026-11-30T17:25:02.650271+00:00",
+      "receipt": "config/content_review_run_receipts/c68acc9c-ceb4-8331-9e4f-b9c4496ad152.json"
     }
   ],
   "source_attempts": {
