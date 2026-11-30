@@ -2632,7 +2632,14 @@ def test_weekly_doi_reconciliation_preserves_unresolved_receipt_and_window():
     series = {'series': 'weekly-series-v1', 'window': {'until_date': '2026-11-24'},
               'publication_authorized': False}
     policy = for_series(series, config)
-    assert len(set(policy['authorized_new_dois'])) == 100
+    assert len(set(policy['authorized_new_dois'])) == 99
+    assert set(policy['authorized_new_dois']).isdisjoint(policy['unresolved'])
+    assert policy['unresolved']['10.5281/zenodo.24305519'] == {
+        'status': 'provider_response_unresolved',
+        'request_id': 'ecd4cb0cffddb39ad4428c0d93005ea74407fe2ecfbdc0cf5ee1d85df90957cd',
+        'evidence_sha256': 'f063fd1181776a21f318a7009fbd2d886ef8efa26961a7dfb7dd29efdab25405',
+        'origin_run': '46410874975',
+    }
     assert policy['unresolved']['10.5281/zenodo.24305128']['evidence_sha256'] == 'c2a1bb584f1ab268186bbac2754f0d42b1e885514b474548de9a8a10be2f3c3d'
     assert {'10.5281/zenodo.24298077', '10.5281/zenodo.24305128'}.isdisjoint(policy['authorized_new_dois'])
     assert policy['unresolved']['10.5281/zenodo.24297018'] == {
