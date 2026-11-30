@@ -3,6 +3,10 @@ import json
 import os
 import sys
 import traceback
+from functools import partial
+from tools.content_review.coordinator_lifecycle import start
+from tools.content_review.coordinator_heartbeat_transport import REVIEW, MAIN, HEARTBEAT
+from tools.content_review.inherited_source_recovery import approved_handover
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
@@ -90,15 +94,19 @@ def run(repo, token, native):
         return {'status':'blocked','reason':'source_slot_already_armed','lease_started':False}
     from tools.content_review.weekly_stopped_source import reconcile_prior
     state = reconcile_prior(repo,token,run_id,inspect(repo,run_id))
+    handover = False
+    if not state['requested_run_observed'] and state.get('lease_run') and state.get('pending_request'):
+        prior_state = inspect(repo, state['lease_run'])
+        handover = approved_handover(state, prior_state)
     if record.exists():
         prior=json.loads(record.read_bytes())
-        if prior['status']!='terminal_verified':
+        if prior['status']!='terminal_verified' and not (handover and prior['native_run_id']==state['lease_run']):
             proof=inspect(repo,prior['native_run_id'])
             if not proof.get('reconciled_zero_request_failure') and (not proof['receipt'] or proof['lease_run'] or proof['current_application']=='running' or
                     proof['receipt']['reported_status'] not in ('complete','deferred')):
                 return {'status':'blocked','reason':'prior_outcome_requires_reconciliation',
                         'prior':prior,'inspection':proof,'lease_started':False}
-    if state['requested_run_observed'] or state['lease_run'] or state['current_application']=='running':
+    if state['requested_run_observed'] or (not handover and (state['lease_run'] or state['current_application']=='running')):
         return {'status':'blocked','reason':'previous_or_matching_run_requires_reconciliation',
                 'candidate_processing':False,'lease_started':False,'inspection':state}
     if state['active_source_job_runs'] and not state['pending_request']:
@@ -108,7 +116,11 @@ def run(repo, token, native):
     # preparing another. Every write uses the real Site writer and Git/D1 fence.
     journal(record,run_id,'armed')
     with priority_window(run_id, read_priorities(token)):
-        result=run_source(repo, token, native, OWNER, run_id, source=weekly_pass)
+        options = {}
+        if handover:
+            heads = {REVIEW: state['review'], MAIN: state['main'], HEARTBEAT: state['heartbeat']}
+            options['begin'] = partial(start, expected_heads=heads)
+        result=run_source(repo, token, native, OWNER, run_id, source=weekly_pass, **options)
     if result.get('status') in ('application_complete','deferred') and result.get('lease_release_confirmed') is True:
         check=inspect(repo,run_id)
         if check['receipt'] and not check['lease_run'] and check['current_application']!='running':
