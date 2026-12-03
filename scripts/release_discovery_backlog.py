@@ -120,7 +120,32 @@ def deadline():
     try:yield
     finally:signal.alarm(0);signal.signal(signal.SIGALRM,old)
 
+def reader_link_receipt(row):
+    """Accept a fresh, operator-observed public link for an already verified paper."""
+    t=row['target'];src=row['source_revalidation'];proof=src['reader_verification']
+    approved_url='https://doi.org/'+t['doi'] if t.get('doi') else t['source_url']
+    require(row['authorization']['route']=='human_approved','Reader verification requires a human-approved paper')
+    require(src['url']==approved_url and proof['content_sha256']==row['content_sha256'],
+            'Reader verification does not match the approved paper and link')
+    prior=row['preflight']['checks']['format']['evidence'].get('document_sha256','')
+    require(re.fullmatch(r'[0-9a-f]{64}',prior) and prior==src['expected_sha256'],
+            'Previously verified full paper evidence missing')
+    require(proof['title']==t['title'] and proof['document_type']=='text/html',
+            'Reader verification does not identify the reviewed paper')
+    final=urlsplit(proof['resolved_url'])
+    require(final.scheme=='https' and final.hostname and not final.username and not final.password,
+            'Invalid observed publisher URL')
+    checked=datetime.fromisoformat(proof['checked_at'])
+    require(checked.tzinfo and 0 <= (datetime.now(timezone.utc)-checked).total_seconds() <= 86400,
+            'Reader link verification is more than 24 hours old')
+    return {'source_url':approved_url,'resolved_url':proof['resolved_url'],
+            'kind':'operator_verified_public_reader_link','checked_at':proof['checked_at'],
+            'retained_document_sha256':prior}
+
+
 def source_check(row,get,origins):
+    if row['source_revalidation'].get('kind')=='verified_reader_link':
+        return reader_link_receipt(row)
     src=row['source_revalidation'];url=src['url'];u=urlsplit(url)
     require(u.scheme=='https' and u.hostname and not u.username and not u.password,'Invalid source URL')
     time.sleep(max(0,2-(time.monotonic()-origins.get(u.netloc,0))))
