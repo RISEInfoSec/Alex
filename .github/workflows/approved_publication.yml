@@ -54,10 +54,16 @@ jobs:
       - name: Apply approved requests with independent source holds
         env:
           PYTHONPATH: .
-        run: python scripts/release_discovery_backlog.py --pending-approved
+        run: |
+          set -o pipefail
+          python scripts/release_discovery_backlog.py --pending-approved | tee "$RUNNER_TEMP/alex-approved-release.log"
       - name: Publish and stage the updated corpus
         run: |
-          python -m alex.cli publish --record-collection
+          if grep -q '^VALIDATED ' "$RUNNER_TEMP/alex-approved-release.log"; then
+            python -m alex.cli publish --record-collection
+          else
+            python -m alex.cli publish
+          fi
           python scripts/stage_site.py
       - name: Save the additive corpus and durable publication receipts
         run: |
