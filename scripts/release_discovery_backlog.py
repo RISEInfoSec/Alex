@@ -34,6 +34,9 @@ def corpus_target(row):
     t=row['target']
     if 'author' not in t and 'summary' not in t:
         result=dict(t)
+        if row['authorization'].get('staging_receipt') is not None:
+            result['review_candidate_id']=row['candidate_id']
+            result['review_content_sha256']=row['content_sha256']
         if row['source_revalidation'].get('reader_verification',{}).get('use_source_url') is True:
             result['verified_public_link']=t['source_url']
         return result
@@ -60,7 +63,42 @@ def corpus_target(row):
         'review_content_sha256':t.get('review_content_sha256',row['content_sha256']),
     }
 
+def check_retained_staging(row):
+    """Promotion of an observed owner decision and its private evidence, not a new vote."""
+    t=row['target']; a=row['authorization']; receipt=a['staging_receipt']
+    require(a['route']=='human_approved' and a['decision']=='approved' and row['document_type']=='research_paper',
+            'Retained staging approval required')
+    for name in ('candidate_id','evidence_hash','document_hash'):
+        require(bool(re.fullmatch(r'[0-9a-f]{64}',receipt[name])), 'Invalid staging receipt '+name)
+    require(row['candidate_id']==receipt['candidate_id'] and
+            re.fullmatch(r'alex-[0-9a-f]{24}',receipt['export_id']) and
+            receipt['review_url']=='https://alex-research-review.neil-schwartzm917549.chatgpt.site/discovery-review/'+row['candidate_id'],
+            'Staging receipt identity mismatch')
+    require(datetime.fromisoformat(receipt['decided_at']).tzinfo is not None, 'Staging decision has no time zone')
+    require(receipt['checks']==dict.fromkeys(('access','format','metadata','quality','relevance'),'pass'),
+            'Unresolved retained-source staging checks')
+    require(digest(t)==row['content_sha256'] and
+            all(str(t.get(k,'')).strip() for k in ('title','authors','year','venue','source_url')),
+            'Retained catalogue projection changed or is incomplete')
+    reader=row['source_revalidation']
+    require(reader['kind']=='verified_reader_link' and reader['expected_sha256']==receipt['document_hash'],
+            'Retained document evidence mismatch')
+    source=receipt['original_source_url']
+    require(source==t['source_url'] or
+            (str(t.get('doi','')).startswith('10.') and t.get('publication_date_source')==t['source_url']
+             and urlsplit(source).hostname==urlsplit(t['source_url']).hostname
+             and urlsplit(source).path.endswith('/'+t['doi']+'.pdf')),
+            'Retained source does not match the canonical listing')
+    tags=row['taxonomy']['evidence']['classification']
+    Draft202012Validator(classify.CLASSIFICATION_SCHEMA).validate(tags)
+    require(t['Category']==tags['Category'] and t['Investigation_Type']==tags['Investigation_Type'] and
+            t['OSINT_Source_Types']=='; '.join(tags['OSINT_Source_Types']), 'Catalogue taxonomy mismatch')
+
+
 def check_record(row,weights):
+    if row['authorization'].get('staging_receipt') is not None:
+        check_retained_staging(row)
+        return
     from alex.resource_types import TYPES, validate_release
     if row.get('document_type') in TYPES:
         validate_release(row)
@@ -92,6 +130,10 @@ def check_record(row,weights):
     require(row['target_schema']['status']=='passed' and row['target_schema']['content_sha256']==h,'Missing target proof')
 
 def check_target(row):
+    # The staging promotion's complete bibliographic projection and taxonomy
+    # are digest-checked in check_retained_staging, not a legacy paid fixture.
+    if row['authorization'].get('staging_receipt') is not None:
+        return
     from alex.resource_types import TYPES, validate_release
     if row.get('document_type') in TYPES:
         validate_release(row)
