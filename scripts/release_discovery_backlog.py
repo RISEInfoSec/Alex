@@ -34,7 +34,7 @@ def corpus_target(row):
     t=row['target']
     if 'author' not in t and 'summary' not in t:
         result=dict(t)
-        if row['authorization'].get('staging_receipt') is not None:
+        if row.get('authorization',{}).get('staging_receipt') is not None:
             result['review_candidate_id']=row['candidate_id']
             result['review_content_sha256']=row['content_sha256']
         if row['source_revalidation'].get('reader_verification',{}).get('use_source_url') is True:
@@ -96,7 +96,7 @@ def check_retained_staging(row):
 
 
 def check_record(row,weights):
-    if row['authorization'].get('staging_receipt') is not None:
+    if row.get('authorization',{}).get('staging_receipt') is not None:
         check_retained_staging(row)
         return
     from alex.resource_types import TYPES, validate_release
@@ -132,7 +132,7 @@ def check_record(row,weights):
 def check_target(row):
     # The staging promotion's complete bibliographic projection and taxonomy
     # are digest-checked in check_retained_staging, not a legacy paid fixture.
-    if row['authorization'].get('staging_receipt') is not None:
+    if row.get('authorization',{}).get('staging_receipt') is not None:
         return
     from alex.resource_types import TYPES, validate_release
     if row.get('document_type') in TYPES:
