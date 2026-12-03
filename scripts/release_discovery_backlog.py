@@ -32,7 +32,11 @@ def target_value(target,name,default=''):
 def corpus_target(row):
     """Return the classified CSV shape; public payloads are never written as inputs."""
     t=row['target']
-    if 'author' not in t and 'summary' not in t:return dict(t)
+    if 'author' not in t and 'summary' not in t:
+        result=dict(t)
+        if row['source_revalidation'].get('reader_verification',{}).get('use_source_url') is True:
+            result['verified_public_link']=t['source_url']
+        return result
     tags=row['taxonomy']['evidence']['classification'];q=row['preflight']['checks']['quality']['evidence']
     return {
         'title':t['title'],'authors':target_value(t,'authors'),'year':t['year'],
@@ -123,11 +127,13 @@ def deadline():
 def reader_link_receipt(row):
     """Accept a fresh, operator-observed public link for an already verified paper."""
     t=row['target'];src=row['source_revalidation'];proof=src['reader_verification']
-    approved_url='https://doi.org/'+t['doi'] if t.get('doi') else t['source_url']
+    use_source=proof.get('use_source_url') is True
+    approved_url=t['source_url'] if use_source or not t.get('doi') else 'https://doi.org/'+t['doi']
     require(row['authorization']['route']=='human_approved','Reader verification requires a human-approved paper')
     require(src['url']==approved_url and proof['content_sha256']==row['content_sha256'],
             'Reader verification does not match the approved paper and link')
-    prior=row['preflight']['checks']['format']['evidence'].get('document_sha256','')
+    format_evidence=row['preflight']['checks']['format']['evidence']
+    prior=format_evidence.get('document_sha256') or format_evidence.get('retrieved_text_evidence_sha256','')
     require(re.fullmatch(r'[0-9a-f]{64}',prior) and prior==src['expected_sha256'],
             'Previously verified full paper evidence missing')
     require(proof['title']==t['title'] and proof['document_type']=='text/html',
@@ -135,6 +141,8 @@ def reader_link_receipt(row):
     final=urlsplit(proof['resolved_url'])
     require(final.scheme=='https' and final.hostname and not final.username and not final.password,
             'Invalid observed publisher URL')
+    if use_source:
+        require(final.hostname==urlsplit(approved_url).hostname,'Observed source redirect changed host')
     checked=datetime.fromisoformat(proof['checked_at'])
     require(checked.tzinfo and 0 <= (datetime.now(timezone.utc)-checked).total_seconds() <= 86400,
             'Reader link verification is more than 24 hours old')

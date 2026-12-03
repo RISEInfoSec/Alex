@@ -79,7 +79,8 @@ def run(record_collection: bool = False) -> None:
     for i, (_, row) in enumerate(public.iterrows()):
         doi = str(row.get("doi", "")).strip()
         src = str(row.get("source_url", "")).strip()
-        link = f"https://doi.org/{doi}" if doi else src
+        verified_link = str(row.get("verified_public_link", "")).strip()
+        link = src if verified_link and verified_link == src else (f"https://doi.org/{doi}" if doi else src)
         papers.append({
             "id": i + 1,
             "title": row.get("title", ""),
