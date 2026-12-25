@@ -1,0 +1,66 @@
+name: Dec 21 retained candidate assessment
+on:
+  pull_request:
+    paths:
+      - 'scripts/retained_dec21.py'
+      - 'tests/test_retained_dec21.py'
+      - '.github/workflows/retained_dec21.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/retained_dec21.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests/test_retained_dec21.py tests/test_approved_publication.py tests/test_discovery_backlog_release.py tests/test_resource_mixed_corpus.py
+  assess:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    concurrency:
+      group: pipeline
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Fetch immutable candidate snapshot without replaying Discovery
+        run: |
+          git fetch origin refs/heads/weekly-series-v1/2026-12-21
+          git cat-file -e f6d07db4e58622ef5cae51470543842f45a745d6
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Assess candidates and independently publish qualifying batches
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPEN_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4o-mini' }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m scripts.retained_dec21
+      - name: Retain available itemized assessment and paid evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: retained-assessment-${{ github.run_id }}-${{ github.run_attempt }}
+          path: data/retained_assessment_20261221
+          if-no-files-found: warn
