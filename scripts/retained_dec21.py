@@ -93,6 +93,47 @@ def validate(response, expected):
     if sorted(r["index"] for r in out["records"])!=sorted(expected) or not all(r["reason"].strip() for r in out["records"]):
         raise ValueError("assessment missing, duplicate or unidentified record")
     return {r["index"]:r for r in out["records"]}
+def partial_assessment(response, expected):
+    """Use only uniquely identified, schema-valid results from a received response."""
+    if response.get("status")!="completed" or response.get("error") or response.get("incomplete_details") or not str(response.get("id","")).startswith("resp_"):
+        raise ValueError("Incomplete or unidentified paid assessment")
+    out=json.loads(classify._extract_response_text(response)); jsonschema.validate(out,SCHEMA)
+    expected=set(expected)
+    counts=Counter(r["index"] for r in out["records"])
+    replies={r["index"]:r for r in out["records"] if r["index"] in expected and counts[r["index"]]==1 and r["reason"].strip()}
+    proof={"response_id":response["id"],"response_sha256":digest(response),
+           "accepted_indices":sorted(replies),"unresolved_indices":sorted(expected-set(replies)),
+           "duplicate_indices":sorted(i for i,n in counts.items() if n>1),
+           "unexpected_indices":sorted(set(counts)-expected)}
+    return replies,proof
+
+def reconcile_requests(bodies, ledger_root):
+    """Reuse bound responses, including previously held *received* partial results.
+    A missing response or uncertain send remains fatal. Never mutate the historical
+    held ledger record or resubmit the same paid request.
+    """
+    ledger_path=ledger_root/"data/classification_request_ledger.json"
+    state=json.loads(ledger_path.read_text()) if ledger_path.exists() else {"entries":{}}
+    reconciled={}; pending=[]; proofs=[]
+    for group,body in bodies:
+        key=digest(body); entry=state["entries"].get(key,{})
+        if entry.get("status") in ("complete","held"):
+            response=entry.get("response")
+            if not response or digest(response)!=entry.get("response_sha256"):
+                raise RuntimeError("Prior paid outcome not independently verified: "+key)
+            partial,proof=partial_assessment(response,[i for i,_ in group])
+            reconciled.update(partial);proofs.append({"request_sha256":key,"prior_status":entry["status"],**proof})
+        elif not entry or entry["status"]=="not_sent": pending.append((group,body))
+        else: raise RuntimeError("Prior paid outcome requires reconciliation: "+key)
+    return reconciled,pending,proofs
+
+def repair_payload(item,examples,original_key):
+    body=payload([item],examples)
+    body["input"][0]["content"][0]["text"] += " This is a single-record reconciliation of a completed response that omitted or duplicated the candidate. Return exactly one record, with the supplied index."
+    raw=json.loads(body["input"][1]["content"][0]["text"]);raw["reconciliation_of_request_sha256"]=original_key
+    body["input"][1]["content"][0]["text"]=json.dumps(raw,ensure_ascii=False)
+    return body
+
 def key_url(row):
     doi=canonical_doi(row.get("doi",""))
     src=row.get("source_url","").strip()
@@ -267,29 +308,45 @@ def main():
             decisions[idx]=item
         groups=[to_assess[i:i+8] for i in range(0,len(to_assess),8)]
         bodies=[(g,payload(g,examples)) for g in groups]
-        replies={}
+        replies={}; reconciliation=[]
+        def resolve_requests(work):
+            recovered,pending,proofs=reconcile_requests(work,ledger_root)
+            if pending:
+                if not os.getenv("OPENAI_API_KEY"): raise RuntimeError("Missing OpenAI credential")
+                def sync(): commit([ledger_root], "Retain Dec 21 delegated assessment evidence")
+                ledger=Ledger(ledger_root,[digest(b) for _,b in pending],publish=sync)
+                failed=True
+                try:
+                    def assess(g,b):
+                        expected=[i for i,_ in g]
+                        partial,proof=ledger.perform(b,lambda:classify._send_openai(b,{"Authorization":"Bearer "+os.environ["OPENAI_API_KEY"],"Content-Type":"application/json"}),lambda resp:partial_assessment(resp,expected))
+                        return partial,{"request_sha256":digest(b),"prior_status":"newly_received",**proof}
+                    first,proof=assess(*pending[0]);recovered.update(first);proofs.append(proof)
+                    with ThreadPoolExecutor(max_workers=6) as pool:
+                        for out,proof in pool.map(lambda p:assess(*p),pending[1:]):
+                            recovered.update(out);proofs.append(proof)
+                    failed=False
+                finally:
+                    ledger.finish(failed=failed)
+                    print("PAID_USAGE",json.dumps(classify._TOKEN_USAGE),flush=True)
+            return recovered,proofs
         if bodies:
-            if not os.getenv("OPENAI_API_KEY"): raise RuntimeError("Missing OpenAI credential")
-            def sync():
-                # Enforce immutable reservations and checkpoint paid outcomes before any publication.
-                commit([ledger_root], "Retain Dec 21 delegated assessment evidence")
-            ledger=Ledger(ledger_root,[digest(b) for _,b in bodies],publish=sync)
-            failed=True
-            try:
-                def assess(g,b):
-                    expected=[i for i,_ in g]
-                    return ledger.perform(b,lambda:classify._send_openai(b,{"Authorization":"Bearer "+os.environ["OPENAI_API_KEY"],"Content-Type":"application/json"}),lambda resp:validate(resp,expected))
-                # First request is a quota/auth smoke test; the same real response is retained.
-                replies.update(assess(*bodies[0]))
-                with ThreadPoolExecutor(max_workers=6) as pool:
-                    for out in pool.map(lambda p:assess(*p),bodies[1:]): replies.update(out)
-                failed=False
-            finally:
-                ledger.finish(failed=failed)
-                print("PAID_USAGE",json.dumps(classify._TOKEN_USAGE),flush=True)
+            replies,reconciliation=resolve_requests(bodies)
+            repairs=[]
+            for group,body in bodies:
+                for pair in group:
+                    if pair[0] not in replies:
+                        repairs.append(([pair],repair_payload(pair,examples,digest(body))))
+            if repairs:
+                repaired,proofs=resolve_requests(repairs)
+                replies.update(repaired);reconciliation.extend(proofs)
         eligible=[]
         for idx,row in to_assess:
-            item=decisions[idx]; judgment=replies[idx]; item["assessment"]=judgment
+            item=decisions[idx]; judgment=replies.get(idx)
+            if judgment is None:
+                item.update(status="held",reason="Completed assessment response omitted or duplicated this candidate; individual reconciliation did not establish a unique result")
+                continue
+            item["assessment"]=judgment
             if judgment["decision"]=="irrelevant": item.update(status="irrelevant",reason=judgment["reason"])
             elif judgment["decision"]=="nonresearch": item.update(status="nonresearch",reason=judgment["reason"])
             elif paper_route_hold(row): item.update(status="held",reason=paper_route_hold(row))
@@ -319,7 +376,7 @@ def main():
                 added.append(target);known.update(keys);item.update(status="eligible",reason=j["reason"])
         records=[decisions[i] for i,_ in batch]
         receipt={"source_blob":BLOB,"authorization":"Owner requested delegated assessment and immediate release of eligible batches, Dec 25 2026; weekly discovery remains partial.",
-            "created_at":utc(),"records":records,"counts":dict(Counter(r["status"] for r in records)),
+            "created_at":utc(),"records":records,"paid_reconciliation":reconciliation,"counts":dict(Counter(r["status"] for r in records)),
             "publication":{"status":"pending" if added else "no_eligible_additions"}}
         receipt_path=OUT/("batch-"+str(min(i for i,_ in batch)).zfill(4)+".json")
         atomic(holdings,checker.holds)
