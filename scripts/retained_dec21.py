@@ -21,6 +21,15 @@ from alex.utils.paid_classification import Ledger, digest
 
 BLOB = "f6d07db4e58622ef5cae51470543842f45a745d6"
 N = 4711
+# Exact one-off network ambiguity from run 51805927277. These eight immutable
+# identities were independently reconstructed by regenerating all 20 hashes
+# from that invocation. Never retry this request or issue singleton repairs
+# for these indices without its original provider evidence.
+AMBIGUOUS_KEY = "3c1959909251986f38dcc5ea559c16479ce8146b29ee67e498fb08cb54b3a81c"
+AMBIGUOUS_INVOCATION = "51805927277-batch-batch-0012:1:8090bce0575543c19613c720b93a3065"
+AMBIGUOUS_INDICES = (3604, 3607, 3625, 3628, 3651, 3652, 3660, 3666)
+AMBIGUOUS_REASON = ("Original OpenAI send has an unknown network outcome; no received response "
+                    "or HTTP status is retained. Hold without retry pending exact provider evidence.")
 ROOT = Path.cwd()
 OUT = ROOT / "data" / "retained_assessment_20261221"
 CSV = ROOT / "data/accepted_classified.csv"
@@ -107,17 +116,64 @@ def partial_assessment(response, expected):
            "unexpected_indices":sorted(set(counts)-expected)}
     return replies,proof
 
-def reconcile_requests(bodies, ledger_root):
-    """Reuse bound responses, including previously held *received* partial results.
-    A missing response or uncertain send remains fatal. Never mutate the historical
-    held ledger record or resubmit the same paid request.
-    """
+def paid_state(ledger_root):
     ledger_path=ledger_root/"data/classification_request_ledger.json"
-    state=json.loads(ledger_path.read_text()) if ledger_path.exists() else {"entries":{}}
+    return json.loads(ledger_path.read_text()) if ledger_path.exists() else {"entries":{}}
+
+def exact_ambiguous_proof(state, group):
+    """Quarantine the single known failed send, not arbitrary missing responses."""
+    entry=state["entries"].get(AMBIGUOUS_KEY,{})
+    invocation=state.get("invocations",{}).get(AMBIGUOUS_INVOCATION,{})
+    indices=sorted(i for i,_ in group)
+    if (indices!=list(AMBIGUOUS_INDICES) or
+        entry.get("status")!="held" or entry.get("request_sha256")!=AMBIGUOUS_KEY or
+        entry.get("invocation")!=AMBIGUOUS_INVOCATION or
+        entry.get("error_type")!="OpenAIClassificationError" or not entry.get("started_at") or
+        any(k in entry for k in ("response","response_sha256","http_status")) or
+        invocation.get("status")!="blocked" or not invocation.get("completed_at") or
+        AMBIGUOUS_KEY not in invocation.get("request_keys",[])):
+        raise RuntimeError("Known ambiguous request evidence does not match; no retry")
+    return {"request_sha256":AMBIGUOUS_KEY,"prior_status":"held",
+            "invocation":AMBIGUOUS_INVOCATION,"started_at":entry["started_at"],
+            "error_type":entry["error_type"],"accepted_indices":[],
+            "unresolved_indices":indices,"held_indices":indices,
+            "hold_reason":AMBIGUOUS_REASON}
+
+def guard_ambiguous_batch(bodies, ledger_root, prior_results):
+    """Fail before sends if the resumed grouping or durable quarantine changed."""
+    present=[i for i in AMBIGUOUS_INDICES if i in prior_results]
+    if present:
+        if (len(present)!=len(AMBIGUOUS_INDICES) or
+            any(prior_results[i].get("status")!="held" or
+                prior_results[i].get("paid_request_sha256")!=AMBIGUOUS_KEY or
+                prior_results[i].get("reason")!=AMBIGUOUS_REASON for i in present)):
+            raise RuntimeError("Known ambiguous candidate dispositions do not match")
+        return
+    state=paid_state(ledger_root)
+    invocation=state.get("invocations",{}).get(AMBIGUOUS_INVOCATION,{})
+    keyed={digest(b):g for g,b in bodies}
+    if (AMBIGUOUS_KEY not in keyed or len(keyed)!=len(bodies) or
+        set(keyed)!=set(invocation.get("request_keys",[]))):
+        raise RuntimeError("Known ambiguous batch grouping changed; reconcile exact identities before sends")
+    exact_ambiguous_proof(state,keyed[AMBIGUOUS_KEY])
+    for key in keyed.keys()-{AMBIGUOUS_KEY}:
+        entry=state["entries"].get(key,{})
+        if (entry.get("status")!="complete" or not entry.get("response") or
+            digest(entry["response"])!=entry.get("response_sha256")):
+            raise RuntimeError("Sibling paid response is not complete and digest-verified: "+key)
+
+def reconcile_requests(bodies, ledger_root):
+    """Reuse verified received responses; only the exact known ambiguity is held.
+    All other missing or uncertain outcomes remain fatal. Never mutate the old
+    ledger or resubmit an ambiguous request.
+    """
+    state=paid_state(ledger_root)
     reconciled={}; pending=[]; proofs=[]
     for group,body in bodies:
         key=digest(body); entry=state["entries"].get(key,{})
-        if entry.get("status") in ("complete","held"):
+        if key==AMBIGUOUS_KEY:
+            proofs.append(exact_ambiguous_proof(state,group))
+        elif entry.get("status") in ("complete","held"):
             response=entry.get("response")
             if not response or digest(response)!=entry.get("response_sha256"):
                 raise RuntimeError("Prior paid outcome not independently verified: "+key)
@@ -133,6 +189,12 @@ def repair_payload(item,examples,original_key):
     raw=json.loads(body["input"][1]["content"][0]["text"]);raw["reconciliation_of_request_sha256"]=original_key
     body["input"][1]["content"][0]["text"]=json.dumps(raw,ensure_ascii=False)
     return body
+
+def repair_requests(bodies, replies, reconciliation, examples):
+    held_indices={i for proof in reconciliation for i in proof.get("held_indices",[])}
+    return [([pair],repair_payload(pair,examples,digest(body)))
+            for group,body in bodies for pair in group
+            if pair[0] not in replies and pair[0] not in held_indices]
 
 def key_url(row):
     doi=canonical_doi(row.get("doi",""))
@@ -308,6 +370,7 @@ def main():
             decisions[idx]=item
         groups=[to_assess[i:i+8] for i in range(0,len(to_assess),8)]
         bodies=[(g,payload(g,examples)) for g in groups]
+        guard_ambiguous_batch(bodies,ledger_root,results)
         replies={}; reconciliation=[]
         def resolve_requests(work):
             recovered,pending,proofs=reconcile_requests(work,ledger_root)
@@ -332,17 +395,19 @@ def main():
             return recovered,proofs
         if bodies:
             replies,reconciliation=resolve_requests(bodies)
-            repairs=[]
-            for group,body in bodies:
-                for pair in group:
-                    if pair[0] not in replies:
-                        repairs.append(([pair],repair_payload(pair,examples,digest(body))))
+            repairs=repair_requests(bodies,replies,reconciliation,examples)
             if repairs:
                 repaired,proofs=resolve_requests(repairs)
                 replies.update(repaired);reconciliation.extend(proofs)
+        paid_holds={i:proof for proof in reconciliation for i in proof.get("held_indices",[])}
         eligible=[]
         for idx,row in to_assess:
             item=decisions[idx]; judgment=replies.get(idx)
+            if idx in paid_holds:
+                assert judgment is None
+                proof=paid_holds[idx]
+                item.update(status="held",reason=proof["hold_reason"],paid_request_sha256=proof["request_sha256"])
+                continue
             if judgment is None:
                 item.update(status="held",reason="Completed assessment response omitted or duplicated this candidate; individual reconciliation did not establish a unique result")
                 continue
@@ -410,3 +475,4 @@ def main():
     summary=json.loads((OUT/"summary.json").read_text())
     print("COMPLETE",json.dumps(summary),flush=True)
 if __name__=="__main__": main()
+

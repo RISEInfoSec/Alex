@@ -56,3 +56,47 @@ def test_reconcile_received_held_entry_does_not_resend(tmp_path):
     p.write_text(json.dumps({"entries":{key:{"status":"held"}}}))
     with pytest.raises(RuntimeError,match="not independently verified"):
         m.reconcile_requests([([(1,{}),(2,{})],body)],tmp_path)
+
+
+def test_exact_network_ambiguity_quarantined_without_retry_or_repair(tmp_path,monkeypatch):
+    body={"known":"network failure"}
+    key=m.digest(body)
+    sibling_body={"known":"complete sibling"}
+    sibling_key=m.digest(sibling_body)
+    invocation="blocked-test"
+    monkeypatch.setattr(m,"AMBIGUOUS_KEY",key)
+    monkeypatch.setattr(m,"AMBIGUOUS_INDICES",(1,2))
+    monkeypatch.setattr(m,"AMBIGUOUS_INVOCATION",invocation)
+    group=[(1,{}),(2,{})]
+    sibling_group=[(3,{})]
+    row={"index":3,"decision":"eligible","reason":"Substantive methods contribution",
+         "Category":"OSINT Methodology","Investigation_Type":"Other","OSINT_Source_Types":[]}
+    response={"id":"resp_test","status":"completed","output_text":json.dumps({"records":[row]})}
+    state={"entries":{key:{"status":"held","request_sha256":key,"invocation":invocation,
+                            "error_type":"OpenAIClassificationError","started_at":"2026-12-25T15:24:36Z"},
+                     sibling_key:{"status":"complete","response":response,"response_sha256":m.digest(response)}},
+           "invocations":{invocation:{"status":"blocked","completed_at":"2026-12-25T15:25:36Z",
+                                        "request_keys":[key,sibling_key]}}}
+    p=tmp_path/"data/classification_request_ledger.json";p.parent.mkdir()
+    p.write_text(json.dumps(state))
+    original=p.read_bytes()
+    bodies=[(group,body),(sibling_group,sibling_body)]
+    m.guard_ambiguous_batch(bodies,tmp_path,{})
+    replies,pending,proofs=m.reconcile_requests(bodies,tmp_path)
+    assert replies=={3:row} and not pending
+    assert proofs[0]["held_indices"]==[1,2] and proofs[0]["request_sha256"]==key
+    assert m.repair_requests(bodies,replies,proofs,[])==[]
+    assert p.read_bytes()==original
+    prior={i:{"status":"held","paid_request_sha256":key,"reason":m.AMBIGUOUS_REASON} for i in (1,2)}
+    m.guard_ambiguous_batch([],tmp_path,prior)
+    with pytest.raises(RuntimeError,match="dispositions"):
+        m.guard_ambiguous_batch([],tmp_path,{1:prior[1]})
+    with pytest.raises(RuntimeError,match="grouping changed"):
+        m.guard_ambiguous_batch([(group,body)],tmp_path,{})
+    with pytest.raises(RuntimeError,match="evidence does not match"):
+        m.reconcile_requests([([(1,{}),(4,{})],body)],tmp_path)
+    state["entries"][key]["http_status"]=429
+    p.write_text(json.dumps(state))
+    with pytest.raises(RuntimeError,match="evidence does not match"):
+        m.reconcile_requests(bodies,tmp_path)
+
