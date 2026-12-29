@@ -281,8 +281,9 @@ v1.0, and the UTC time of the latest committed website implementation change.
 The staging script identifies those implementation paths in `SITE_IMPLEMENTATION_PATHS`;
 data-only commits and republishing the same website do not change that time.
 Both deploy jobs fetch Git history so staging can determine the time reliably.
-Update the version for an intentional website release: increment the major
-number for a significant redesign and the minor number for a feature release.
+Increment the version with every website implementation change. Use a patch
+increment for small fixes (for example, 1.1 to 1.1.1), a minor increment for
+features, and a major increment for significant redesigns.
 The website version and update time are independent of collection status.
 
 ## Operations runbook

@@ -27,6 +27,12 @@ DIMENSIONS = {
     "category": ("categories", "Research category", CATEGORIES),
     "investigation_type": ("investigations", "Investigation type", INVESTIGATION_TYPES),
 }
+COLLECTION_REDIRECTS = {
+    "research/collections/consensus/index.html": (
+        "research/bibliography/", "This collection has moved into the general library.", "Browse all accepted research"),
+    "research/collections/usenix-security/index.html": (
+        "research/collections/soups/", "The USENIX Security Symposium papers are now in the combined collection.", "Browse SOUPS / USENIX"),
+}
 
 
 def safe_url(value: object) -> str:
@@ -130,12 +136,15 @@ def source_collections(root: Path, papers: list[dict]) -> list[dict]:
             raise ValueError("Duplicate source-collection slug or label")
         if not safe_url(profile.get("archive_url")):
             raise ValueError("Source collection needs a valid original archive URL")
+        additional_archives = profile.get("additional_archive_urls", [])
+        if not isinstance(additional_archives, list) or any(not safe_url(url) for url in additional_archives):
+            raise ValueError("Additional source collection archive URLs must be valid")
         if not isinstance(profile.get("show_when_empty", False), bool):
             raise ValueError("show_when_empty must be a boolean")
         slugs.add(slug); labels.add(profile["label"]); values.update(assigned_values)
         members = sorted((p for p in papers if p.get("collection_source") in assigned_values), key=sort_key)
         groups.append({**profile, "dimension": "collection_source", "value": profile["label"], "papers": members,
-                       "archive_urls": [profile["archive_url"]], "profiled": True})
+                       "archive_urls": [profile["archive_url"], *additional_archives], "profiled": True})
     for field in ("title", "description"):
         if len({c[field] for c in metadata}) != len(metadata):
             raise ValueError(f"Collection {field}s must be unique")
@@ -148,9 +157,11 @@ def source_collections(root: Path, papers: list[dict]) -> list[dict]:
 
 
 def named_collection_navigation(groups: list[dict]) -> str:
-    """Show configured named collections with stable, alphabetical public links."""
-    visible = sorted((g for g in groups if g["profiled"] and (g["papers"] or g.get("show_when_empty"))),
+    """Show configured collections with published papers, in alphabetical order."""
+    visible = sorted((g for g in groups if g["profiled"] and g["papers"]),
                      key=lambda g: g.get("display_label", g["label"]).casefold())
+    if not visible:
+        return ""
     links = ''.join('<a class="collection-link" href="/' + route(g) + '">' +
                     escape(g.get('display_label', g['label'])) +
                     ' <span aria-hidden="true">→</span></a>' for g in visible)
@@ -159,22 +170,26 @@ def named_collection_navigation(groups: list[dict]) -> str:
             '<div class="collection-links">' + links + '</div></nav>')
 
 
+def archive_links(urls: list[str], label: str) -> str:
+    return ' · '.join(f'<a href="{escape(url, quote=True)}">{label}{f" {i + 1}" if len(urls) > 1 else ""}</a>'
+                      for i, url in enumerate(urls))
+
+
 def source_collection_hub(groups: list[dict]) -> str:
-    visible = sorted((g for g in groups if g["papers"] or g.get("show_when_empty")), key=lambda g: g.get("display_label", g["label"]).casefold())
+    visible = sorted((g for g in groups if g["papers"]), key=lambda g: g.get("display_label", g["label"]).casefold())
     if not visible:
         return '<section class="section" id="source-collections"><h2>Named collections</h2><p>Collection links will appear here as attributed papers are accepted into ALEX.</p></section>'
     body = '<section class="section" id="source-collections"><h2>Named collections</h2><p>Explore papers by their recorded source collection, alongside the subject and investigation bibliographies.</p><ul>'
     for group in visible:
         count = len(group["papers"])
-        if group["profiled"] and (count or group.get("show_when_empty")):
+        if group["profiled"]:
             name = anchor(route(group), group["label"])
         elif group["archive_urls"]:
             name = f'<a href="{escape(group["archive_urls"][0], quote=True)}">{escape(group["label"])}</a>'
         else:
             name = escape(group["label"])
-        archives = ' · '.join(f'<a href="{escape(url, quote=True)}">Original archive{f" {i + 1}" if len(group["archive_urls"]) > 1 else ""}</a>' for i, url in enumerate(group["archive_urls"]))
-        status = f'{count:,} paper{"s" if count != 1 else ""} in ALEX' if count else 'No papers accepted into ALEX yet'
-        body += f'<li>{name} — {status}'
+        archives = archive_links(group["archive_urls"], "Original archive")
+        body += f'<li>{name} — {count:,} paper{"s" if count != 1 else ""} in ALEX'
         if group.get("summary"):
             body += f'<p>{escape(group["summary"])}</p>'
         if archives:
@@ -419,7 +434,7 @@ def build(root: Path, papers: list[dict] | None = None) -> dict[str, str]:
             if page == 1:
                 body += f'<p>{escape(collection["intro"])}</p><h2>Scope of this collection</h2><p>{escape(collection["scope"])}</p><h2>Using this research</h2><p>{escape(collection["use"])}</p>'
                 if is_source:
-                    body += f'<p><a href="{escape(collection["archive_url"], quote=True)}">Visit the original collection archive</a></p>'
+                    body += f'<p>{archive_links(collection["archive_urls"], "Visit the original collection archive")}</p>'
             else:
                 body += f'<p>Continuation of the {anchor(route(collection), collection["value"] + " collection")}. See the first page for its scope and research guidance.</p>'
             body += '<p>References reproduce the metadata held by ALEX. Missing author, year or source details are identified in the listing. Publication years are shown as recorded; collection and retrieval dates are not substituted. Follow the original source to verify a citation.</p></section>'
@@ -478,14 +493,13 @@ def build(root: Path, papers: list[dict] | None = None) -> dict[str, str]:
     urls = [BASE] + [BASE + path.removesuffix("index.html") for path in sorted(outputs) if path.endswith(".html")]
     outputs["sitemap.xml"] = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{xml_escape(url)}</loc></url>\n' for url in urls) + '</urlset>\n'
     # Retired collection links remain usable, outside navigation and the sitemap.
-    outputs["research/collections/consensus/index.html"] = (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<title>ALEX research library</title><meta name="robots" content="noindex">'
-        '<link rel="canonical" href="' + BASE + 'research/bibliography/">'
-        '<meta http-equiv="refresh" content="0;url=/research/bibliography/">'
-        '</head><body><p>This collection has moved into the general library. '
-        '<a href="/research/bibliography/">Browse all accepted research</a>.'
-        '</p></body></html>')
+    for path, (target, message, label) in COLLECTION_REDIRECTS.items():
+        outputs[path] = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<title>ALEX research library</title><meta name="robots" content="noindex">'
+            f'<link rel="canonical" href="{BASE}{target}">'
+            f'<meta http-equiv="refresh" content="0;url=/{target}">'
+            f'</head><body><p>{escape(message)} {anchor(target, label)}.</p></body></html>')
     return outputs
 
 

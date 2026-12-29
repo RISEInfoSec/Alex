@@ -66,6 +66,9 @@ Each stage has a `<stage>.yml` workflow with `workflow_dispatch` only. None auto
 - `pytest` from repo root (use `.venv/bin/pytest` if the system python doesn't pick up the project deps).
 - ~200 tests cover connectors, scoring, pipelines. Touch `tests/test_pipelines.py` when changing stage behavior.
 
+## Website releases
+- Increment `config/site_version.json` with every website implementation change. Use a patch increment for fixes and small adjustments, a minor increment for features, or a major increment for significant redesigns.
+
 ## Required secrets
 - `HARVEST_MAILTO` — User-Agent contact for academic APIs
 - `OPEN_API_KEY` — OpenAI key (note: secret name is `OPEN_API_KEY`, mapped onto `OPENAI_API_KEY` env var by workflows)
