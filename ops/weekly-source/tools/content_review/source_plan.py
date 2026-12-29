@@ -71,8 +71,42 @@ def _unretained_source_results(repo, review_head, state, selected, manifests):
                        version.get('content_sha256')==item['content_sha256'] for version in versions):
                 pending[(item['collection'],item['candidate_id'])]={'request_id':request_id,
                     'artifact_id':entry.get('artifact_id'),'native_run_id':entry.get('native_run_id'),
+                    'artifact_sha256':entry.get('artifact_sha256'),
                     'result_status':evidence[0].get('status')}
     return pending
+
+def available_retention(pending, origins, reachable, run_id, now, *, reader=None, budget_seconds=12):
+    """Unavailable/expired artifacts remain historically requested, not re-retrievable.
+
+    Metadata is only a planning filter; the Site's artifact and retention
+    guards remain authoritative. Bound the metadata phase independently.
+    """
+    from time import monotonic
+    from tools.content_review.lifecycle import instant
+    if reader is None:
+        from tools.content_review.weekly_source_gates import artifact_metadata as reader
+    deadline = monotonic() + budget_seconds
+    available = {}
+    for key, entry in pending.items():
+        if monotonic() >= deadline:
+            break
+        if origins[key] not in reachable:
+            continue
+        aid, native = entry.get('artifact_id'),entry.get('native_run_id')
+        if type(aid) is not int or aid < 1 or type(native) is not int or native < 1:
+            continue
+        meta = reader(run_id,aid)
+        if not isinstance(meta,dict) or not isinstance(meta.get('workflow_run'),dict):
+            continue
+        expiry = instant(meta.get('expires_at'))
+        if (meta.get('id') == aid and meta['workflow_run'].get('id') == native
+                and meta['workflow_run'].get('head_sha') == origins[key] and meta.get('expired') is False
+                and expiry and (expiry-now).total_seconds() > 180
+                and re.fullmatch(r'[0-9a-f]{64}',entry.get('artifact_sha256') or '')
+                and meta.get('digest') == 'sha256:'+entry['artifact_sha256']):
+            available[key] = entry
+    return available
+
 
 def prepare(repo,review_head,main_head,heartbeat_head,snapshot,confirmed_snapshot,owner,run_id,
             *,observed_heads,source_requests_used=0,at=None,quality_evidence=False):
@@ -113,17 +147,19 @@ def prepare(repo,review_head,main_head,heartbeat_head,snapshot,confirmed_snapsho
 
         def weekly_order(candidates):
             items = [{**item, 'content_sha256': weekly[item['candidate_id']]['content_sha256']} for item in candidates]
-            retained_pending.update(_unretained_source_results(root, review_head, state, items, inputs['manifests']))
+            pending_results = _unretained_source_results(root, review_head, state, items, inputs['manifests'])
             # A historical result that the Site cannot authorize must not
             # prevent unrelated, previously unrequested papers from advancing.
             from tools.content_review.weekly_reservation_history import reachable_reservations
             origins={}
-            for key, result in retained_pending.items():
+            for key, result in pending_results.items():
                 receipt_path='config/content_review_source_receipts/'+result['request_id']+'.json'
                 receipt=json.loads(_path_blob(root,review_head,receipt_path)[0])
                 origins[key]=receipt['native_run']['head_sha']
             reachable=reachable_reservations(root,review_head,set(origins.values()))
-            verified_pending={k:v for k,v in retained_pending.items() if origins[k] in reachable}
+            verified_pending=available_retention(pending_results, origins, reachable, run_id, now)
+            retained_pending.clear()
+            retained_pending.update(verified_pending)
             return source_priorities(items, weekly, prior_weekly, verified_pending, guard,
                                      state.get('source_origin_backoff', {}), now)
 

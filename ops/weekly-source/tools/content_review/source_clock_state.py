@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from tools.content_review.github_read_objects import REFS, api, commit, refs
 from tools.content_review.verified_inputs import _git, _path_blob
+from tools.content_review.accounted_failure_closure import verified_accounted_failure
 
 WORKER='config/content_review_worker_status.json'
 
@@ -52,9 +53,13 @@ def inspect(repo, run_id=None):
             ((h.get('status')=='released' and h.get('released_at')==requested.get('application_completed_at')) or
              (h.get('status')=='expired' and h.get('expiry_observed_at')==requested.get('application_completed_at')))
             for h in state.get('lease_history',[])))
-    return {'reconciled_zero_request_failure':recovered,'review':review,'main':heads[REFS[1]],'heartbeat':heads[REFS[2]],'lease_owner':(state.get('lease') or {}).get('owner'),
+    # A closed application failure with independently verified historical
+    # accounting is safe to acknowledge; it is NOT a completed worker run.
+    accounted_recovered=bool(run_id and not receipt and not active and
+        verified_accounted_failure(repo,review,state,requested))
+    return {'reconciled_accounted_failure':accounted_recovered,'reconciled_zero_request_failure':recovered,'review':review,'main':heads[REFS[1]],'heartbeat':heads[REFS[2]],'lease_owner':(state.get('lease') or {}).get('owner'),
             'lease_run':(state.get('lease') or {}).get('run_id'),'current_run':current.get('run_id'),
-            'current_application':current.get('application_status'),'requested_run_observed':bool(rows or receipt),
+            'current_application':current.get('application_status'),'current_has_accounted_requests':bool(current.get('accounted_source_requests')),'requested_run_observed':bool(rows or receipt),
             'requested_application_status':requested.get('application_status'),'receipt':receipt,
             'pending_request':pending.get('request_id'),'pending_origin':pending.get('origin_run_id'),
             'active_source_job_runs':active,'last_native_source_runs':[

@@ -106,11 +106,25 @@ def run(repo, token, native):
     if not state['requested_run_observed'] and state.get('lease_run') and state.get('pending_request'):
         prior_state = inspect(repo, state['lease_run'])
         handover = approved_handover(repo, state, prior_state)
+    # A missing or stale local journal must not bypass protected accounting.
+    # A prior failed run with charged evidence is not a successful receipt.
+    if (not state.get('lease_run') and state.get('current_application') == 'failed'
+            and state.get('current_has_accounted_requests')):
+        closure = inspect(repo, state['current_run'])
+        if (not closure.get('reconciled_accounted_failure')
+                or any(closure[k] != state[k] for k in ('review','main','heartbeat'))):
+            return {'status':'blocked','reason':'prior_accounting_closure_unverified','lease_started':False}
     if record.exists():
         prior=json.loads(record.read_bytes())
         if prior['status']!='terminal_verified' and not (handover and prior['native_run_id']==state['lease_run']):
             proof=inspect(repo,prior['native_run_id'])
-            if not proof.get('reconciled_zero_request_failure') and (not proof['receipt'] or proof['lease_run'] or proof['current_application']=='running' or
+            # Keep the historical failure and accounted receipt unchanged.
+            # Require a consistent fresh head; never advance a journal based
+            # on a stale proof or confuse it with a completed application.
+            closed = (proof.get('reconciled_zero_request_failure') or proof.get('reconciled_accounted_failure'))
+            if proof['review'] != state['review'] or proof['main'] != state['main'] or proof['heartbeat'] != state['heartbeat']:
+                return {'status':'blocked','reason':'prior_outcome_heads_changed','lease_started':False}
+            if not closed and (not proof['receipt'] or proof['lease_run'] or proof['current_application']=='running' or
                     proof['receipt']['reported_status'] not in ('complete','deferred')):
                 return {'status':'blocked','reason':'prior_outcome_requires_reconciliation',
                         'prior':prior,'inspection':proof,'lease_started':False}
@@ -125,7 +139,7 @@ def run(repo, token, native):
     journal(record,run_id,'armed')
     with priority_window(run_id, read_priorities(token)):
         options = {}
-        if handover:
+        if state.get('review') and state.get('main') and state.get('heartbeat'):
             heads = {REVIEW: state['review'], MAIN: state['main'], HEARTBEAT: state['heartbeat']}
             options['begin'] = partial(start, expected_heads=heads)
         source = retain_accounted if accounted else weekly_pass
