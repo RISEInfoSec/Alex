@@ -220,11 +220,100 @@ def source_check(row,get,origins):
     else:raise ValueError('Unknown source validation kind')
     return {'source_url':url,'http_status':r.status_code,'resource_sha256':actual,'kind':src.get('kind','exact_pdf'),'bytes':len(body),'checked_at':datetime.now(timezone.utc).isoformat()}
 
-def release(manifest,corpus,receipt,exclusions,weights,get=requests.get,write=False):
+def edition_replacement(row):
+    replacement = row.get('resource_assessment', {}).get('replacement')
+    if replacement is None:
+        return None
+    require(row['document_type'] == 'best_practice_guide'
+            and replacement.get('operation') == 'replace_one_published_edition'
+            and row['authorization']['route'] == 'human_approved', 'Invalid guide edition replacement')
+    release_id = replacement.get('predecessor_release_id', '')
+    require(re.fullmatch(r'approved-[a-z0-9-]+', release_id), 'Invalid predecessor release ID')
+    require(row['publication_date'] == replacement['replacement_edition']
+            and row['publication_date'] > replacement['predecessor_edition']
+            and row['source_url'] != replacement['predecessor_source_url']
+            and row['candidate_id'] != replacement['predecessor_candidate_id'], 'Guide revision must identify a new edition')
+    return replacement
+
+
+def predecessor_key(replacement):
+    return (replacement['predecessor_release_id'], replacement['predecessor_candidate_id'],
+            replacement['predecessor_content_sha256'])
+
+
+def replacement_position(row, replacement, existing, receipt_dir):
+    release_id, candidate_id, content_hash = predecessor_key(replacement)
+    proof_path = receipt_dir / (release_id + '.json')
+    require(proof_path.is_file(), 'Predecessor publication receipt missing')
+    proof = json.loads(proof_path.read_text())
+    require(proof['release_id'] == release_id and sum(
+        item['candidate_id'] == candidate_id and item['content_sha256'] == content_hash
+        for item in proof['released']) == 1, 'Predecessor publication proof changed')
+    positions = [i for i, entry in enumerate(existing) if entry.get('review_candidate_id') == candidate_id]
+    require(len(positions) == 1, 'Expected one published predecessor')
+    index = positions[0]
+    old = existing[index]
+    require(digest(old) == replacement['predecessor_corpus_row_sha256']
+            and old.get('review_content_sha256') == content_hash
+            and old.get('resource_assessment_sha256') == replacement['predecessor_assessment_sha256']
+            and old['source_url'] == replacement['predecessor_source_url']
+            and old['publication_date'] == replacement['predecessor_edition']
+            and all(old.get(field) == str(row['target'].get(field, ''))
+                    for field in ('title', 'authors', 'doi', 'document_type', 'collection_source')),
+            'Published predecessor differs from the reviewed edition')
+    return index
+
+
+def confirmed_replacements(plans, receipt_dir):
+    """Read edition lineage only from an applied, content-bound release receipt."""
+    successors = {}
+    for _, request in plans:
+        receipt = receipt_dir / (request['release_id'] + '.json')
+        for row in request['records']:
+            if not row.get('resource_assessment', {}).get('replacement') or not receipt.exists():
+                continue
+            proof = json.loads(receipt.read_text())
+            applied = next((r for r in proof['released'] if r['candidate_id'] == row['candidate_id']), None)
+            if applied is None:
+                continue
+            check_record(row, {})
+            replacement = edition_replacement(row)
+            require(request.get('publication_approved') is True
+                    and proof['release_id'] == request['release_id']
+                    and digest(request['records']) == request['records_sha256'] == proof['records_sha256']
+                    and applied['content_sha256'] == row['content_sha256']
+                    and applied.get('supersedes') == replacement
+                    and applied['authorization'] == row['authorization']
+                    and applied['fresh_source_proof']['source_url'] == row['source_url']
+                    and applied['fresh_source_proof']['resource_sha256'] == row['source_revalidation']['expected_sha256'],
+                    'Applied edition replacement receipt changed')
+            key = predecessor_key(replacement)
+            require(key not in successors, 'Two releases replace the same edition')
+            successors[key] = (request['release_id'], row)
+    return successors
+
+
+def replacement_still_published(key, successors, present):
+    visited = set()
+    while key in successors:
+        require(key not in visited, 'Cyclic edition replacement history')
+        visited.add(key)
+        release_id, row = successors[key]
+        current = present.get(row['candidate_id'])
+        if current is not None:
+            require(current.get('review_content_sha256') == row['content_sha256']
+                    and current.get('resource_assessment_sha256') == row['resource_assessment_sha256']
+                    and current['source_url'] == row['source_url'], 'Published successor edition changed')
+            return True
+        key = (release_id, row['candidate_id'], row['content_sha256'])
+    return False
+
+
+def release(manifest,corpus,receipt,exclusions,weights,get=requests.get,write=False,superseded=None):
     data=json.loads(Path(manifest).read_text());rows=data['records'];receipt=Path(receipt);corpus=Path(corpus)
     require(data.get('publication_approved') is True and data.get('approval_basis') and digest(rows)==data['records_sha256'],'Authorization/digest mismatch')
     require(len({r['candidate_id'] for r in rows})==len(rows),'Duplicate request identity')
-    for r in rows:check_record(r,weights);check_target(r)
+    for r in rows:check_record(r,weights);check_target(r);edition_replacement(r)
     csv.field_size_limit(100000000)
     with corpus.open(newline='') as f:reader=csv.DictReader(f);fields=list(reader.fieldnames);existing=list(reader)
     if receipt.exists():
@@ -247,6 +336,9 @@ def release(manifest,corpus,receipt,exclusions,weights,get=requests.get,write=Fa
                     repaired+=int(changed)
                 continue
             target=requested[released['candidate_id']]['target']
+            key=(data['release_id'],released['candidate_id'],released['content_sha256'])
+            if replacement_still_published(key,superseded or {},present):
+                continue
             require(bool(record_keys(target)&deleted),'Released row missing without a published deletion receipt')
         if write and repaired:
             fields=list(dict.fromkeys(fields+[k for current in existing for k in current]))
@@ -256,37 +348,59 @@ def release(manifest,corpus,receipt,exclusions,weights,get=requests.get,write=Fa
             temp.replace(corpus)
         return {**prior,'already_applied':True,'records_repaired':repaired}
     keys=set().union(*(record_keys(r) for r in existing));excluded=load_keys(Path(exclusions));origins={};added=[];held=[]
+    before = len(existing)
+    replaced = 0
     for r in rows:
         try:
-            k=record_keys(r['target']);require(not k&excluded,'Explicit human exclusion');require(not k&keys,'Current corpus/release duplicate')
+            k=record_keys(r['target']);require(not k&excluded,'Explicit human exclusion')
+            replacement = edition_replacement(r)
+            position = None
+            if replacement is None:
+                require(not k&keys,'Current corpus/release duplicate')
+            else:
+                position = replacement_position(r,replacement,existing,receipt.parent)
+                require(not any(k & record_keys(old) or old.get('review_candidate_id') == r['candidate_id']
+                                for i, old in enumerate(existing) if i != position), 'Additional edition duplicate')
             proof=source_check(r,get,origins)
         except (ValueError,requests.RequestException,TimeoutError) as exc:
             status=getattr(getattr(exc,'response',None),'status_code',None)
             held.append({'candidate_id':r['candidate_id'],'content_sha256':r['content_sha256'],'title':r['target']['title'],'source_url':r['source_revalidation']['url'],'reason':str(exc),'http_status':status,'approval_preserved':True})
             print('HELD',r['candidate_id'],type(exc).__name__,status,flush=True);continue
-        keys.update(k);added.append({**r,'fresh_source_proof':proof});print('VALIDATED',r['candidate_id'],flush=True)
-    result={'release_id':data['release_id'],'records_sha256':data['records_sha256'],'approval_basis':data['approval_basis'],'source_review_commit':data['source_review_commit'],'records_before':len(existing),'records_added':len(added),'records_after':len(existing)+len(added),'existing_records_modified':0,'checked_at':datetime.now(timezone.utc).isoformat(),'released':[{k:r[k] for k in ('candidate_id','content_sha256','authorization','fresh_source_proof')} for r in added],'held':held}
+        target = corpus_target(r)
+        item = {k:r[k] for k in ('candidate_id','content_sha256','authorization')}
+        item['fresh_source_proof'] = proof
+        if position is None:
+            existing.append(target)
+            keys.update(k)
+        else:
+            existing[position] = target
+            keys = set().union(*(record_keys(old) for old in existing))
+            item['supersedes'] = replacement
+            replaced += 1
+        added.append(item)
+        fields = list(dict.fromkeys(fields + list(target)))
+        print('VALIDATED',r['candidate_id'],flush=True)
+    result={'release_id':data['release_id'],'records_sha256':data['records_sha256'],'approval_basis':data['approval_basis'],'source_review_commit':data['source_review_commit'],'records_before':before,'records_added':len(added)-replaced,'records_after':len(existing),'existing_records_modified':replaced,'checked_at':datetime.now(timezone.utc).isoformat(),'released':added,'held':held}
     if write:
-        targets=[corpus_target(r) for r in added]
-        fields=list(dict.fromkeys(fields+[k for t in targets for k in t]))
         temp=corpus.with_suffix('.release.tmp')
         with temp.open('w',newline='') as f:
-            w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(existing+targets)
+            w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(existing)
         temp.replace(corpus);receipt.parent.mkdir(parents=True,exist_ok=True);receipt.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
     return result
 
 def release_pending(root=Path('.'),write=False):
     """Consume immutable approved-* requests; retain one receipt per request."""
     root=Path(root);weights=json.loads((root/'config/quality_weights.json').read_text())
-    results=[]
+    plans=[]
     for manifest in sorted((root/'config/content_review_releases').glob('approved-*.json')):
         request=json.loads(manifest.read_text())
         require(request['release_id']==manifest.stem,'Release identity/path mismatch')
-        result=release(manifest,root/'data/accepted_classified.csv',
-            root/'data/content_review_release_receipts'/manifest.name,
-            root/'config/corpus_exclusions.json',weights,write=write)
-        results.append(result)
-    return results
+        plans.append((manifest,request))
+    receipts=root/'data/content_review_release_receipts'
+    successors=confirmed_replacements(plans,receipts)
+    return [release(manifest,root/'data/accepted_classified.csv',receipts/manifest.name,
+                    root/'config/corpus_exclusions.json',weights,write=write,superseded=successors)
+            for manifest,_ in plans]
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
