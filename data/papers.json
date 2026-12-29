@@ -128596,5 +128596,69 @@
       "assessed_at": "2026-12-29T19:35:04+00:00"
     },
     "original_publication_date": "2014-09"
+  },
+  {
+    "id": 3409,
+    "title": "M3AAWG Best Common Practices for Mitigating Abuse of Web Messaging Systems, Version 1.1",
+    "author": "Messaging, Malware and Mobile Anti-Abuse Working Group (M3AAWG)",
+    "year": 2019,
+    "apwg_year": "",
+    "publication_year_source": "",
+    "venue": "M3AAWG",
+    "summary": "This guide gives abuse teams a way to investigate suspicious activity across registration, sign-in, message submission and distribution. It explains how to correlate web activity with mail-system events, use volume and account history to form competing explanations, and choose a proportionate response such as review or temporary quarantine.",
+    "keywords": [],
+    "osint_source": [],
+    "category": "Cybercrime & Fraud",
+    "collection_source": "M3AAWG",
+    "collection_url": "https://www.m3aawg.org/published-documents?page=3",
+    "apwg_source_url": "",
+    "investigation_type": "Incident Response",
+    "tags": [],
+    "link": "https://www.m3aawg.org/sites/default/files/doc_files/m3aawg-web-messaging-bcp-2019-03.pdf",
+    "source_url": "https://www.m3aawg.org/sites/default/files/doc_files/m3aawg-web-messaging-bcp-2019-03.pdf",
+    "doi": "",
+    "seminal": null,
+    "quality_tier": "Qualitative assessment",
+    "retrieved": "2026-12-29T21:02:27.597511+00:00",
+    "publication_date": "2019-03",
+    "resource_schema_version": 1,
+    "document_type": "best_practice_guide",
+    "summary_kind": "editorial_synopsis",
+    "publication_version": "1.1",
+    "resource_assessment_sha256": "91cf08af0ee8cd49ef0eb7e5af879a14178f63f8199cb82a29172f9487976ed1",
+    "quality_assessment": {
+      "method": "qualitative",
+      "policy": "manual-text-resources-v1",
+      "limitations": "Continuing value is limited to abuse triage, cross-system event correlation and graduated containment. Product examples, CAPTCHA advice, device and IPv6 tracking, fixed retention suggestions and authentication details reflect the 2019 environment. Consult current OWASP logging, anti-automation and credential-stuffing guidance for implementation, and apply current data-minimization and retention requirements.",
+      "assessment_limits": null,
+      "criteria": {
+        "accountability": {
+          "evidence": "M3AAWG credited on the title page and publishes the exact PDF.",
+          "status": "passed"
+        },
+        "actionable_scope": {
+          "evidence": "Cross-system abuse investigation and graduated moderation or containment. Verified current companions address logging, rate-limiting controls and privacy.",
+          "status": "passed"
+        },
+        "evidence_or_guidance": {
+          "evidence": "All eight pages. Operational Monitoring, Distribution, and Responses to Abuse describe how to correlate registration and submission activity with mail-system traffic, then match the response to the finding.",
+          "status": "passed"
+        },
+        "investigative_relevance": {
+          "evidence": "Investigators can distinguish abuse of new registrations from takeover of existing accounts by correlating registration, login and outbound message events and examining changes in distribution volume.",
+          "status": "passed"
+        },
+        "substantive_material": {
+          "evidence": "All eight pages. Operational Monitoring, Distribution, and Responses to Abuse describe how to correlate registration and submission activity with mail-system traffic, then match the response to the finding.",
+          "status": "passed"
+        },
+        "version": {
+          "evidence": "Version 1.1, March 2019 revision, as stated on the first page. First publication dated 2010, with month unverified.",
+          "status": "passed"
+        }
+      },
+      "assessed_at": "2026-12-29T21:03:37+00:00"
+    },
+    "original_publication_date": "2010"
   }
 ]
