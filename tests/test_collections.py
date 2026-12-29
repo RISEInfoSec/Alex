@@ -14,7 +14,10 @@ import pandas as pd
 import pytest
 from bs4 import BeautifulSoup
 
-from alex.collections import BASE, PAGE_SIZE, build, generate, load_editorial, pagination, route, select_collections, source_collections
+from alex.collections import (
+    BASE, COLLECTION_REDIRECTS, PAGE_SIZE, build, generate, load_editorial,
+    named_collection_navigation, pagination, route, select_collections, source_collections,
+)
 from alex.pipelines import publish
 from alex.taxonomy import CATEGORIES, INVESTIGATION_TYPES
 from scripts.check_seo import check
@@ -82,7 +85,7 @@ def test_real_accepted_membership_is_exact_across_all_pages():
 def test_schema_describes_only_visible_bibliography(collection_site):
     output = build(collection_site, papers())
     for path, raw in output.items():
-        if not path.endswith(".html") or path == "research/collections/consensus/index.html":
+        if not path.endswith(".html") or path in COLLECTION_REDIRECTS:
             continue
         page = BeautifulSoup(raw, "html.parser")
         data = json.loads(page.select_one('script[type="application/ld+json"]').string)
@@ -296,7 +299,10 @@ def test_large_bibliography_pagination_is_bounded_and_has_crawlable_neighbors():
 
 def test_every_static_bibliography_page_is_reachable_from_hub():
     output = build(ROOT)
-    expected = {path for path in output if path.endswith('.html') and path != 'research/collections/consensus/index.html'}
+    coverage = json.loads(output['research/coverage.json'])
+    empty_pages = {group['path'] + 'index.html' for group in coverage['source_collections']
+                   if group['path'] and not group['count']}
+    expected = {path for path in output if path.endswith('.html')} - COLLECTION_REDIRECTS.keys() - empty_pages
     visited, pending = set(), ['research/index.html']
     while pending:
         path = pending.pop()
@@ -332,12 +338,7 @@ def test_prepared_named_collections_keep_stable_pages_and_original_archives(coll
     output = build(collection_site, papers(10))
     hub = soup(output, 'research/')
     source_section = hub.select_one('#source-collections')
-    assert source_section.find('a', string='SOUPS')['href'] == '/research/collections/soups/'
-    assert soup(output, 'research/collections/soups/').find('a', href='https://soups.page/')
-    assert 'No papers accepted into ALEX yet' in source_section.get_text()
-    assert sum(path.startswith('research/collections/') and path != 'research/collections/consensus/index.html' for path in output) == sum(g.get('show_when_empty', False) for g in source_collections(collection_site, []))
-    assert 'Virus Bulletin' in source_section.get_text()
-    assert '/research/collections/soups/' in output['sitemap.xml']
+    assert not source_section.find('a')
     for group in source_collections(collection_site, []):
         if not group.get('show_when_empty'):
             assert route(group) + 'index.html' not in output
@@ -345,6 +346,8 @@ def test_prepared_named_collections_keep_stable_pages_and_original_archives(coll
         page = soup(output, route(group))
         assert not page.select('li.paper')
         assert 'No papers accepted into ALEX yet' in page.get_text()
+        assert page.find('a', href=group['archive_url'])
+        assert route(group) in output['sitemap.xml']
 
 
 def test_future_approved_collection_appears_and_cleans_up_automatically(collection_site):
@@ -377,6 +380,7 @@ def test_candidate_source_activates_only_from_collection_attribution(collection_
     records[0]['venue'] = 'Virus Bulletin'
     output = build(collection_site, records)
     assert not soup(output, 'research/collections/virus-bulletin/').select('li.paper')
+    assert not soup(output, 'research/').find('a', href='/research/collections/virus-bulletin/')
     records[0]['collection_source'] = 'Virus Bulletin'
     output = build(collection_site, records)
     assert 'research/collections/virus-bulletin/index.html' in output
@@ -389,7 +393,7 @@ def test_unprofiled_source_gets_original_links_without_boilerplate_page(collecti
     output = build(collection_site, records)
     hub = soup(output, 'research/')
     assert hub.find('a', string='Another accepted archive')['href'] == 'https://example.org/archive'
-    assert sum(path.startswith('research/collections/') and path != 'research/collections/consensus/index.html' for path in output) == sum(g.get('show_when_empty', False) for g in source_collections(collection_site, []))
+    assert sum(path.startswith('research/collections/') and path not in COLLECTION_REDIRECTS for path in output) == sum(g.get('show_when_empty', False) for g in source_collections(collection_site, []))
     report = json.loads(output['research/coverage.json'])
     entry = next(g for g in report['source_collections'] if g['label'] == 'Another accepted archive')
     assert entry['count'] == 1 and entry['path'] is None
@@ -437,11 +441,13 @@ def test_actual_artifact_includes_all_pages_and_preserves_downloads(tmp_path):
     with pytest.raises(AssertionError, match="Missing or stale"):
         check(artifact, source_root=tmp_path)
 
+    version = '3.4.5'
+    (tmp_path / 'config/site_version.json').write_text(json.dumps({'version': version}))
     revision = 'a' * 40
     stage(tmp_path, artifact, revision=revision, updated_at='2026-11-10T10:30:00+00:00')
     for page in ('index.html', 'data-license-v1.html', 'research/index.html', 'research/bibliography/index.html'):
         text = (artifact / page).read_text()
-        assert 'Site version v1.0' in text
+        assert f'Site version v{version}' in text
         assert 'Website updated: 2026-11-10 10:30 UTC' in text
         assert 'datetime="2026-11-10T10:30:00Z"' in text
         assert f'Site version {revision[:12]}' not in text
@@ -483,16 +489,13 @@ def test_website_update_time_ignores_research_data_commits(tmp_path):
 
 
 def test_named_source_navigation_is_alphabetical_and_publication_bound():
-    from alex.collections import named_collection_navigation
     names=['Virus Bulletin','SOUPS','SANS','M3AAWG','FIRST','Consensus','Bellingcat','APWG.org eCrimes Research']
-    config=json.loads((ROOT/'config/research_collections.json').read_text())
     rows=[dict(title='Synthetic '+name,year=2026,collection_source=name,source_url='https://example.org/'+str(i)) for i,name in enumerate(names)]
     groups=source_collections(ROOT,rows)
     nav=BeautifulSoup(named_collection_navigation(groups),'html.parser')
     labels=[a.get_text(' ',strip=True).removesuffix(' →') for a in nav.select('a')]
     assert labels==['APWG eCrime','Bellingcat','FIRST','M3AAWG','SANS','SOUPS / USENIX','Virus Bulletin']
-    empty_nav = BeautifulSoup(named_collection_navigation(source_collections(ROOT,[])), 'html.parser')
-    assert [a.get_text(' ', strip=True).removesuffix(' →') for a in empty_nav.select('a')] == labels
+    assert named_collection_navigation(source_collections(ROOT, [])) == ''
     assert all('/research/collections/' in a['href'] for a in nav.select('a'))
     assert all(r['title'].startswith('Synthetic ') for r in rows)
 
@@ -511,12 +514,11 @@ def test_new_source_profiles_preserve_original_publisher_attribution():
 
 
 def test_every_named_collection_is_reachable_and_terminology_is_consistent():
-    from alex.collections import named_collection_navigation
     output = build(ROOT)
     records = json.loads((ROOT / 'data/papers.json').read_text())
     groups = source_collections(ROOT, records)
     nav = BeautifulSoup(named_collection_navigation(groups), 'html.parser')
-    assert len(nav.select('a')) == sum(g["profiled"] and bool(g["papers"] or g.get("show_when_empty")) for g in groups)
+    assert len(nav.select('a')) == sum(g['profiled'] and bool(g['papers']) for g in groups)
     for link in nav.select('a'):
         path = link['href'].lstrip('/') + 'index.html'
         assert path in output
@@ -526,18 +528,26 @@ def test_every_named_collection_is_reachable_and_terminology_is_consistent():
         if path.endswith('.html'):
             assert 'research collections' not in raw.casefold()
     homepage = BeautifulSoup((ROOT / 'index.html').read_text(), 'html.parser')
-    assert len(homepage.select('.named-collections a')) == sum(g["profiled"] and bool(g.get("show_when_empty")) for g in groups)
+    assert homepage.select_one('.named-collections') == nav.nav
     assert homepage.select_one('.new-publications').find_next('nav')['class'] == ['named-collections']
 
 
 
-def test_usenix_security_appears_only_after_its_own_approved_paper(collection_site):
-    path = 'research/collections/usenix-security/index.html'
-    assert path not in build(collection_site, [])
-    rows = [dict(title='USENIX Security research example', year=2026,
-                 collection_source='USENIX Security Symposium',
-                 source_url='https://www.usenix.org/conference/usenixsecurity26/presentation/example')]
+def test_usenix_security_and_soups_share_one_collection(collection_site):
+    path = 'research/collections/soups/'
+    legacy = 'research/collections/usenix-security/'
+    rows = papers(2)
+    rows[0].update(collection_source='USENIX Security Symposium', venue='35th USENIX Security Symposium')
+    rows[1].update(collection_source='SOUPS', venue='SOUPS proceedings')
     output = build(collection_site, rows)
-    assert 'USENIX Security research example' in output[path]
-    assert 'USENIX Security research example' not in output['research/collections/soups/index.html']
-    assert soup(output, 'research/').find('a', href='/research/collections/usenix-security/')
+    page = soup(output, path)
+    assert page.h1.get_text() == 'SOUPS / USENIX collection'
+    assert {heading.get_text() for heading in page.select('li.paper h3')} == {paper['title'] for paper in rows}
+    assert all(paper['venue'] in page.get_text() for paper in rows)
+    assert page.find('a', href='https://soups.page/')
+    assert page.find('a', href='https://www.usenix.org/conference/usenixsecurity26/technical-sessions')
+    source_section = soup(output, 'research/').select_one('#source-collections')
+    assert source_section.find('a', href='/' + path).get_text() == 'SOUPS / USENIX'
+    assert not source_section.find('a', href='/' + legacy)
+    assert legacy not in output['sitemap.xml']
+    assert soup(output, legacy).select_one('meta[http-equiv="refresh"]')['content'] == '0;url=/' + path
