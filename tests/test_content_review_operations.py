@@ -21,6 +21,21 @@ class OperationsTests(unittest.TestCase):
         run['recorded_status']='in_progress';self.assertIsNone(verified_completion(a,receipt))
         self.assertEqual(find_automation({'structuredContent':{'automations':[a]}})['id'],AUTOMATION)
 
+    def test_malformed_actions_and_fractional_schedule_do_not_verify(self):
+        run=dict(id='run',recorded_status='completed',scheduled_for='2026-11-02T22:05:00Z',started_at='2026-11-02T22:05:02Z',completed_at='2026-11-02T22:10:00Z')
+        a=dict(id=AUTOMATION,is_enabled=True,schedule='BEGIN:VEVENT\nDTSTART:20261102T220500Z\nRRULE:FREQ=HOURLY\nEND:VEVENT',run_details={'last_run':run})
+        receipt=dict(run_id='run',trigger='schedule',status='complete',scheduled_for=run['scheduled_for'],completed_at='2026-11-02T22:09:00Z',completed_actions=['checkpoint'],receipt_path='config/content_review_run_receipts/run.json')
+        for actions in ('checkpoint', {'checkpoint': True}, [None], [''], ['   ']):
+            self.assertIsNone(verified_completion(a, {**receipt, 'completed_actions': actions}))
+        action={'path':'config/content_review_mechanical_checkpoints/'+'a'*64+'.json',
+                'collection':'weekly','candidate_id':'candidate','content_sha256':'b'*64,'gate':'duplicates'}
+        self.assertTrue(verified_completion(a, {**receipt, 'completed_actions': [action]})['evidence_verified'])
+        self.assertIsNone(verified_completion(a, {**receipt, 'completed_actions': [{'path':'incomplete'}]}))
+        run['scheduled_for']='2026-11-02T22:05:00.500Z'
+        receipt['scheduled_for']=run['scheduled_for']
+        self.assertIsNone(verified_completion(a, receipt))
+        self.assertEqual(expected_next(a),'2026-11-02T22:05:00+00:00')
+
     def test_start_heartbeat_and_completion_preserve_real_native_state(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td);(root/'config').mkdir()
