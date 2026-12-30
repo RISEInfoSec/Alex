@@ -59,6 +59,27 @@ def paper_url(paper: dict) -> str:
     return safe_url(paper.get("source_url")) or safe_url(paper.get("link"))
 
 
+def bibliography_schema_item(paper: dict, position: int) -> dict:
+    """Describe a cited work without asserting ALEX is its author or publisher."""
+    title = str(paper.get("title") or "Title metadata incomplete")
+    url = paper_url(paper)
+    work = {"@type": "CreativeWork", "name": title}
+    authors = [name.strip() for name in str(paper.get("author") or "").split(";") if name.strip()]
+    if authors:
+        # Names may represent people or organizations; do not guess their type.
+        work["author"] = [{"name": name} for name in authors]
+    year = year_label(paper.get("year"))
+    if re.fullmatch(r"\d{4}", year):
+        work["datePublished"] = year
+    doi = str(paper.get("doi") or "").strip()
+    if re.fullmatch(r"10\.\d{4,9}/\S+", doi):
+        work["identifier"] = {"@type": "PropertyValue", "propertyID": "DOI", "value": doi}
+    if url:
+        work["url"] = url
+    return {"@type": "ListItem", "position": position, "name": title,
+            **({"url": url} if url else {}), "item": work}
+
+
 def route(collection: dict, page: int = 1) -> str:
     if collection["dimension"] == "corpus":
         root = "research/bibliography/"
@@ -456,8 +477,7 @@ def build(root: Path, papers: list[dict] | None = None) -> dict[str, str]:
             structured = {"@type": "CollectionPage", "name": heading, "description": description, "url": BASE + path,
                           "isPartOf": {"@type": "WebSite", "name": "ALEX Cybercrime & OSINT Research Library", "url": BASE},
                           "mainEntity": {"@type": "ItemList", "numberOfItems": len(chunk), "itemListElement": [
-                              {"@type": "ListItem", "position": start + i + 1, "name": str(p.get("title") or "Title metadata incomplete"),
-                               **({"url": paper_url(p)} if paper_url(p) else {})} for i, p in enumerate(chunk)]}}
+                              bibliography_schema_item(p, start + i + 1) for i, p in enumerate(chunk)]}}
             outputs[path + "index.html"] = layout(root, title, description, path, body, structured)
     # Stable committed snapshot clock; live enhancement ages items out daily.
     # Retrieval timestamps set the build clock only, never paper membership.
@@ -489,7 +509,7 @@ def build(root: Path, papers: list[dict] | None = None) -> dict[str, str]:
     outputs[path+'index.html'] = layout(root, 'New Publications — Last 90 Days | ALEX by RISE',
         'Browse approved ALEX research actually published within the last 90 days, using verified publication dates rather than discovery or listing dates.',
         path, body, {'@type':'CollectionPage','name':'New publications','url':BASE+path,
-        'mainEntity':{'@type':'ItemList','numberOfItems':len(recent),'itemListElement':[{'@type':'ListItem','position':i+1,'name':p['title'],**({'url':paper_url(p)} if paper_url(p) else {})} for i,p in enumerate(recent)]}})
+        'mainEntity':{'@type':'ItemList','numberOfItems':len(recent),'itemListElement':[bibliography_schema_item(p, i+1) for i,p in enumerate(recent)]}})
     urls = [BASE] + [BASE + path.removesuffix("index.html") for path in sorted(outputs) if path.endswith(".html")]
     outputs["sitemap.xml"] = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{xml_escape(url)}</loc></url>\n' for url in urls) + '</urlset>\n'
     # Retired collection links remain usable, outside navigation and the sitemap.

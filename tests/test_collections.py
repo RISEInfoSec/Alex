@@ -15,7 +15,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from alex.collections import (
-    BASE, COLLECTION_REDIRECTS, PAGE_SIZE, build, generate, load_editorial,
+    BASE, COLLECTION_REDIRECTS, PAGE_SIZE, bibliography_schema_item, build, generate, load_editorial,
     named_collection_navigation, pagination, route, select_collections, source_collections,
 )
 from alex.pipelines import publish
@@ -98,6 +98,23 @@ def test_schema_describes_only_visible_bibliography(collection_site):
         for item, heading in zip(items["itemListElement"], visible):
             assert item["name"] == heading.get_text()
             assert item["url"] == heading.a["href"]
+            assert item["item"]["name"] == heading.get_text()
+            assert item["item"]["url"] == heading.a["href"]
+
+
+def test_bibliographic_schema_preserves_provenance_and_omits_missing_facts():
+    record = {"title": "An indexed work", "author": "A Person; A Research Group",
+              "year": 2020.0, "doi": "10.1234/example", "retrieved": "2026-01-01"}
+    item = bibliography_schema_item(record, 2)
+    assert item["position"] == 2
+    assert item["item"] == {"@type": "CreativeWork", "name": "An indexed work",
+                            "author": [{"name": "A Person"}, {"name": "A Research Group"}],
+                            "datePublished": "2020", "identifier": {"@type": "PropertyValue",
+                            "propertyID": "DOI", "value": "10.1234/example"},
+                            "url": "https://doi.org/10.1234/example"}
+    incomplete = bibliography_schema_item({"title": "Unknown", "year": "", "doi": "invalid",
+                                           "source_url": "javascript:bad", "retrieved": "2026-01-01"}, 1)
+    assert incomplete["item"] == {"@type": "CreativeWork", "name": "Unknown"}
 
 
 def test_empty_small_and_identical_memberships_are_omitted(collection_site):
