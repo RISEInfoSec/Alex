@@ -3,10 +3,14 @@ import hashlib
 import io
 import zipfile
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 
 import pytest
 
 from tools.content_review.coordinator_source_retention import verify_extraction, retain
+from tools.content_review.coordinator_source_cycle import source_pass
+from tools.content_review.coordinator_heartbeat_transport import MAIN, REVIEW, HEARTBEAT
+from tools.content_review.site_worker_client import post
 from tools.content_review.source_plan import available_retention
 from tools.content_review.weekly_source_gates import OWNER
 
@@ -96,3 +100,50 @@ def test_changed_evidence_never_reaches_retention_write(monkeypatch, sample, bad
                                                      "commit_sha": "b" * 40},
                send=lambda *args: calls.append(args))
     assert calls == []
+
+
+@pytest.mark.parametrize('site_reason,visible', [
+    ('proposal_expired_on_arrival', 'proposal_expired_on_arrival'),
+    ('unrecognized_private_condition', None),
+])
+def test_one_retention_attempt_preserves_only_known_site_reason(monkeypatch, sample, site_reason, visible):
+    meta, _, evidence = sample
+    evidence['request_id'] = 'a' * 64
+    monkeypatch.setattr('tools.content_review.weekly_source_gates.artifact_metadata', lambda *_: meta)
+    head_reader = lambda *_: {REVIEW: HEAD, MAIN: 'c' * 40, HEARTBEAT: 'b' * 40}
+    attempts = MagicMock(return_value={'status': 'outcome_unknown', 'reason': site_reason, 'http_status': 409})
+    completion = MagicMock()
+
+    def retain_once(*args):
+        return retain(*args, heads=head_reader, fetch=lambda *_: None, artifact_reader=lambda *_: evidence,
+                      snapshot_reader=lambda *_: ({}, {}), clock=lambda: NOW,
+                      pulse_factory=lambda *_: lambda: {'status': 'committed_and_read_back', 'commit_sha': 'b' * 40},
+                      keeper_factory=MagicMock(), preparer=lambda *a, **k: {},
+                      checkpoint=lambda *a, **k: {'bundle': {'status': 'prepared', 'writes': 0, 'files': {}}},
+                      send=attempts)
+
+    result = source_pass('.', 'test', {}, HEAD, 'c' * 40, OWNER, 'slot', heads=head_reader,
+                         fetch=lambda *_: None, state_reader=lambda *_: {'current_run': {}},
+                         reserver=lambda *_: {'status': 'source_retention_required', 'items': [
+                             {'native_run_id': 11, 'artifact_id': 27, 'collection': 'weekly',
+                              'candidate_id': 'item', 'result_status': 'retrieved'}]},
+                         retention=retain_once, retention_finish=completion)
+    assert result['reason'] == 'source_retention_unconfirmed'
+    assert result['stage'] == 'site_retention_write'
+    assert result['site_reason'] == visible
+    assert result['site_http_status'] == 409
+    assert result['reconcile_before_retry'] is True and result['lease_release_confirmed'] is False
+    attempts.assert_called_once()
+    completion.assert_not_called()
+
+
+@pytest.mark.parametrize('body', [b'<html>gateway response</html>', b'[]'])
+def test_retention_preserves_http_metadata_without_response_body(body):
+    opener = MagicMock()
+    response = opener.open.return_value.__enter__.return_value
+    response.status = 502
+    response.read.return_value = body
+    result = post('source_retention', {}, 'test', opener=opener)
+    assert result == {'status': 'outcome_unknown', 'action': 'source_retention', 'http_status': 502,
+                      'reason': 'site_response_unavailable', 'reconcile_before_retry': True}
+    opener.open.assert_called_once()

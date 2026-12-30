@@ -60,8 +60,11 @@ def post(action, payload, token, *, opener=None):
         if len(raw) > MAX_RESULT: raise ValueError('oversized')
         result = json.loads(raw)
     except (ValueError, UnicodeError):
-        return {'status': 'outcome_unknown', 'action': action, 'reconcile_before_retry': True}
+        result = None
     if not isinstance(result, dict):
+        if action == 'source_retention':
+            return {'status': 'outcome_unknown', 'action': action, 'http_status': status,
+                    'reason': 'site_response_unavailable', 'reconcile_before_retry': True}
         return {'status': 'outcome_unknown', 'action': action, 'reconcile_before_retry': True}
     if status != 200 or result.get('status') != 'committed_and_read_back':
         reason = result.get('reason')

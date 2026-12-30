@@ -18,6 +18,17 @@ from tools.content_review.verified_inputs import SHA
 
 ID=re.compile(r'^[a-zA-Z0-9-]{1,100}$')
 RECEIPT=re.compile(r'^config/content_review_source_checkpoints/[0-9a-f]{64}\.json$')
+SAFE_SITE_REASONS = frozenset({
+    'blob_creation_failed', 'candidate_has_review_state', 'candidate_manifest_differs',
+    'checkpoint_present_or_unavailable', 'checkpoint_reserve_exhausted',
+    'commit_unconfirmed_reconcile_fence', 'decisions_changed', 'fence_commit_rejected',
+    'fence_state_unconfirmed', 'fence_unavailable', 'heartbeat_unconfirmed_reconcile_ref',
+    'invalid_request', 'proposal_expired', 'proposal_expired_on_arrival',
+    'receipt_or_lease_invalid', 'request_too_large', 'reservation_tree_unavailable',
+    'service_access_required', 'site_response_unavailable', 'source_head_changed',
+    'source_history_invalid', 'source_receipt_differs', 'source_retention_unavailable',
+    'tree_unavailable', 'worker_not_verified',
+})
 
 
 def verify_extraction(evidence, meta, native_id, artifact_id, now):
@@ -78,7 +89,13 @@ def retain(repo,token,review_head,main_head,owner,run_id,source_run_id,artifact_
     result=send('source_retention',{'expectedHead':review_head,'expectedMain':main_head,'owner':owner,'runId':run_id,
                                    'sourceRunId':source_run_id,'artifactId':artifact_id,'files':bundle['files']},token)
     if not isinstance(result,dict) or result.get('status')!='committed_and_read_back':
+        response = result if isinstance(result, dict) else {}
+        reason = response.get('reason')
+        http_status = response.get('http_status')
         return {'status':'blocked','reason':'source_retention_not_confirmed','reconcile_before_retry':True,
+                'stage':'site_retention_write',
+                'site_reason':reason if isinstance(reason, str) and reason in SAFE_SITE_REASONS else None,
+                'site_http_status':http_status if type(http_status) is int and 100 <= http_status <= 599 else None,
                 'source_retained':None,'candidate_processing':False,'publication_verified':False}
     commit,path=result.get('commit_sha'),result.get('receipt_path')
     if not SHA.fullmatch(commit or '') or not isinstance(path,str) or not RECEIPT.fullmatch(path) or result.get('gate_passed') is not False or \
