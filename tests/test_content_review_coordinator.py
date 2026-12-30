@@ -170,6 +170,37 @@ def test_rotation_reaches_candidates_after_a_full_window_of_held_checks():
         plan(snap,deepcopy(snap),manifests,ledger,registry,state,'worker','run',source_attempts={},source_progress={},at=now)
 
 
+@pytest.mark.parametrize('collection_count', [1, 2, 3, 5, 6, 10])
+def test_stable_rotation_eventually_visits_every_candidate_in_every_collection(collection_count):
+    now, _, _, _, _, state = fixture()
+    snap = {'submissions': [], 'decisions': [], 'jobs': []}
+    snap['read_evidence'] = {key: {'complete': True, 'rows_received': 0,
+                                   'truncated_values': 0, 'omitted_columns': 0}
+                             for key in snap}
+    registry = [{'id': f'collection-{i}', 'adapter': 'normalized'} for i in range(collection_count)]
+    manifests, ledger = {}, {'records': {}}
+    for entry in registry:
+        name = entry['id']
+        rows = []
+        for i in range(10):
+            cid = f'{name}-{i}'
+            rows.append({'candidate_id': cid, 'review_number': i + 1, 'content_sha256': 'c' * 64,
+                         'document_type': 'research_paper', 'abstract': '', 'decision': 'pending'})
+            ledger['records'][name + ':' + cid] = {'state': 'awaiting_initial_checks', 'first_seen_at': '2026-01-01'}
+        manifests[name] = {'records': rows}
+    seen = {entry['id']: set() for entry in registry}
+    # A stable inventory gets enough turns for every collection to receive ten slots.
+    runs = max(10, 2 * collection_count * 10)
+    for cycle in range(runs):
+        state['run_history'] = [{'run_id': 'prior-' + str(n)} for n in range(cycle)]
+        result = plan(snap, deepcopy(snap), manifests, ledger, registry, state, 'worker', 'run',
+                      source_attempts={}, source_progress={}, at=now, stages=('duplicates',))
+        assert len(result['selected']) <= 5
+        for item in result['selected']:
+            seen[item['collection']].add(item['candidate_id'])
+    assert all(len(candidates) == 10 for candidates in seen.values())
+
+
 def test_rotated_source_window_visits_each_due_collection_before_repeating():
     now,snap,manifests,ledger,registry,state=fixture();row=manifests['weekly']['records'][1];digest=row['content_sha256']
     row['preflight']={'checks':{'duplicates':{'status':'passed','content_sha256':digest,
