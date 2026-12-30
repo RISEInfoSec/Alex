@@ -13,7 +13,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.verified_inputs import load_inputs
 
 SITE_URL = 'https://alex-research-review.neil-schwartzm917549.chatgpt.site/api/content-review-snapshot'
@@ -71,8 +71,7 @@ def inspect(repo, token, *, heads_reader=remote_heads, snapshot_reader=read_snap
     heads = heads_reader(repo)
     inputs = inputs_reader(repo, heads['review'], heads['main'])
     snapshot, confirmed = snapshot_reader(token)
-    result = reconcile(snapshot, confirmed,
-        {name: manifest.get('records', []) for name, manifest in inputs['reconciliation_manifests'].items()})
+    result = reconcile(snapshot, confirmed, manifest_decision_rows(inputs['reconciliation_manifests']))
     if heads_reader(repo) != heads:
         raise ValueError('A source head changed during reconciliation')
     held = Counter(item['reason'] for item in result['held'])
