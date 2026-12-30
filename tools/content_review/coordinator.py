@@ -128,9 +128,24 @@ def plan(snapshot, confirmed_snapshot, manifests, ledger, registry, state,
     for item in stage_eligible:groups.setdefault(item['collection'],[]).append(item)
     order=list(groups)
     if order:
-        offset=len(history)%len(order);order=order[offset:]+order[:offset]
+        group_count=len(order)
+        run_count=len(history)
+        positions={collection:index for index,collection in enumerate(order)}
+        offset=run_count%group_count;order=order[offset:]+order[:offset]
         for collection in order:
-            values=groups[collection];start=(len(history)*INITIAL_LIMIT)%len(values)
+            values=groups[collection]
+            if group_count<=INITIAL_LIMIT:
+                # Every group receives at least this many slots per run. Advance
+                # by that guaranteed share, rather than by the whole run limit.
+                prior_slots=run_count*(INITIAL_LIMIT//group_count)
+            else:
+                # A group is absent from some runs. Count its prior appearances
+                # in a stable rotation, including the partial current round.
+                rounds,remainder=divmod(run_count,group_count)
+                position=positions[collection]
+                prior_slots=rounds*INITIAL_LIMIT+sum(
+                    1 for slot in range(INITIAL_LIMIT) if (position-slot)%group_count<remainder)
+            start=prior_slots%len(values)
             groups[collection]=values[start:]+values[:start]
     # Rotate within each collection, then take one from each before repeating.
     # This avoids a large collection's trailing items consuming the full window.
