@@ -42,7 +42,7 @@ def expected_next(automation, pauses=()):
     anchor=hourly_anchor(automation.get('schedule',''))
     if not anchor:return None
     previous=instant(((automation.get('run_details') or {}).get('last_run') or {}).get('scheduled_for'))
-    if previous and previous>=anchor and int((previous-anchor).total_seconds())%3600==0:
+    if previous and previous>=anchor and (previous-anchor).total_seconds()%3600==0:
         candidate=previous+timedelta(hours=1)
     else:
         candidate=anchor
@@ -62,6 +62,17 @@ def expected_next(automation, pauses=()):
             if candidate<end:candidate+=timedelta(hours=1)
     return stamp(candidate)
 
+def _valid_action_shape(action):
+    # Historical receipts used text descriptions; current mechanical receipts
+    # use content-bound objects. This is shape validation, not gate verification.
+    if isinstance(action,str):return bool(action.strip())
+    if not isinstance(action,dict):return False
+    common=('path','collection','candidate_id','content_sha256')
+    return (all(isinstance(action.get(k),str) and action[k].strip() for k in common)
+            and bool(re.fullmatch(r'[0-9a-f]{64}',action['content_sha256']))
+            and (isinstance(action.get('gate'),str) and bool(action['gate'].strip())
+                 or isinstance(action.get('action'),str) and bool(action['action'].strip())))
+
 def verified_completion(automation,receipt):
     run=automation.get('run_details',{}).get('last_run') or {}
     latest=automation.get('run_details',{}).get('latest_result') or {}
@@ -70,7 +81,9 @@ def verified_completion(automation,receipt):
         or (latest.get('run_id')==run.get('id') and
             (latest.get('requires_user_action') is True or latest.get('is_failure_message') is True))
         or run.get('id')!=receipt.get('run_id') or receipt.get('trigger')!='schedule'
-        or not receipt.get('completed_actions') or receipt.get('status')!='complete'):
+        or not isinstance(receipt.get('completed_actions'),list) or not receipt['completed_actions']
+        or any(not _valid_action_shape(action) for action in receipt['completed_actions'])
+        or receipt.get('status')!='complete'):
         return None
     if receipt.get('receipt_path') != f"config/content_review_run_receipts/{run['id']}.json":return None
     scheduled=instant(run.get('scheduled_for'));start=instant(run.get('started_at'));end=instant(run.get('completed_at'))
@@ -78,7 +91,7 @@ def verified_completion(automation,receipt):
     # Native scheduled_for must agree with the saved hourly schedule's anchor.
     anchor=hourly_anchor(automation.get('schedule',''))
     if not anchor:return None
-    if scheduled<anchor or int((scheduled-anchor).total_seconds())%3600!=0:return None
+    if scheduled<anchor or (scheduled-anchor).total_seconds()%3600!=0:return None
     if instant(receipt.get('scheduled_for'))!=scheduled:return None
     if not instant(receipt.get('completed_at')) or instant(receipt['completed_at'])<start or instant(receipt['completed_at'])>end:return None
     return dict(run_id=run['id'],completed_at=run['completed_at'],trigger='schedule',
