@@ -8,7 +8,12 @@
   "global_low_watermark": 100,
   "soups_min_ready_batches": 0,
   "last_error": "reconciliation_hold",
-  "lease": null,
+  "lease": {
+    "owner": "weekly-source-processing",
+    "run_id": "dcd54c61-5410-832b-9f23-d4a3fbdd18e5",
+    "acquired_at": "2026-12-30T21:20:21.469362+00:00",
+    "expires_at": "2026-12-30T21:50:21.469362+00:00"
+  },
   "instructions": "docs/content_review_background_worker.md",
   "source_counts": {
     "weekly": 3,
@@ -99,7 +104,7 @@
     "source_release_holds": 6
   },
   "priority": "Protect human review time; complete mechanical preflight before manual relevance review.",
-  "last_started_at": "2026-12-30T20:20:36.460730Z",
+  "last_started_at": "2026-12-30T21:18:53.468423Z",
   "upstream_weekly_inventory": {
     "records": 4041,
     "preserved_initial_identities": 4041,
@@ -728,11 +733,11 @@
     "additional_removed_record_corrected": 1
   },
   "current_run": {
-    "run_id": "94445fa0-a044-832b-b963-68bdbfe1aca5",
-    "application_status": "complete",
-    "started_at": "2026-12-30T20:20:36.460730+00:00",
-    "scheduled_for": "2026-12-30T20:17:00+00:00",
-    "observed_at": "2026-12-30T20:21:59.642102+00:00",
+    "run_id": "dcd54c61-5410-832b-9f23-d4a3fbdd18e5",
+    "application_status": "running",
+    "started_at": "2026-12-30T21:18:53.468423+00:00",
+    "scheduled_for": "2026-12-30T21:17:00+00:00",
+    "observed_at": "2026-12-30T21:20:21.469362+00:00",
     "request_counts": {
       "source": 0,
       "paid": 0,
@@ -740,21 +745,19 @@
     },
     "scheduler": {
       "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
-      "observed_at": "2026-12-30T20:21:59.642102+00:00",
+      "observed_at": "2026-12-30T21:20:21.469362+00:00",
       "is_enabled": true,
       "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
       "last_run": {
-        "id": "94445fa0-a044-832b-b963-68bdbfe1aca5",
+        "id": "dcd54c61-5410-832b-9f23-d4a3fbdd18e5",
         "recorded_status": "in_progress",
-        "scheduled_for": "2026-12-30T20:17:00Z",
-        "started_at": "2026-12-30T20:20:36.460730Z",
+        "scheduled_for": "2026-12-30T21:17:00Z",
+        "started_at": "2026-12-30T21:18:53.468423Z",
         "completed_at": null
       }
-    },
-    "application_completed_at": "2026-12-30T20:25:12.564920+00:00",
-    "receipt": "config/content_review_run_receipts/94445fa0-a044-832b-b963-68bdbfe1aca5.json"
+    }
   },
-  "last_heartbeat_at": "2026-12-30T20:21:59.642102+00:00",
+  "last_heartbeat_at": "2026-12-30T21:20:21.469362+00:00",
   "latest_publication_reconciliation": "config/content_review_publication_reconciliation/fcbcca29-9450-8326-8498-14d4caf66f3e.json",
   "openalex_owner_hold": {
     "retry_not_before": null,
@@ -3825,6 +3828,33 @@
       },
       "application_completed_at": "2026-12-30T19:22:47.205547+00:00",
       "receipt": "config/content_review_run_receipts/25d84ff1-e8dc-832f-8b44-417e533d6a21.json"
+    },
+    {
+      "run_id": "94445fa0-a044-832b-b963-68bdbfe1aca5",
+      "application_status": "complete",
+      "started_at": "2026-12-30T20:20:36.460730+00:00",
+      "scheduled_for": "2026-12-30T20:17:00+00:00",
+      "observed_at": "2026-12-30T20:21:59.642102+00:00",
+      "request_counts": {
+        "source": 0,
+        "paid": 0,
+        "openalex": 0
+      },
+      "scheduler": {
+        "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
+        "observed_at": "2026-12-30T20:21:59.642102+00:00",
+        "is_enabled": true,
+        "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
+        "last_run": {
+          "id": "94445fa0-a044-832b-b963-68bdbfe1aca5",
+          "recorded_status": "in_progress",
+          "scheduled_for": "2026-12-30T20:17:00Z",
+          "started_at": "2026-12-30T20:20:36.460730Z",
+          "completed_at": null
+        }
+      },
+      "application_completed_at": "2026-12-30T20:25:12.564920+00:00",
+      "receipt": "config/content_review_run_receipts/94445fa0-a044-832b-b963-68bdbfe1aca5.json"
     }
   ],
   "source_attempts": {
