@@ -10,7 +10,7 @@ import json
 import re
 
 from tools.content_review.coordinator import plan
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.lifecycle import GATES, current_pass, evaluate, instant
 from tools.content_review.manifest_integrity import reviewed_digest, validate_update
 from tools.content_review.stage_summary import derive, validate_summary
@@ -53,7 +53,7 @@ def prepare(snapshot, confirmed_snapshot, inputs, ledger, state, owner, run_id, 
     plan(snapshot, confirmed_snapshot, manifests, ledger, registry, state, owner, run_id,
          source_attempts=source_attempts, source_progress=source_progress, at=now,
          heartbeat=heartbeat, review_head=inputs['review_commit'])
-    checked = reconcile(snapshot, confirmed_snapshot, {k: v.get('records', []) for k, v in manifests.items()})
+    checked = reconcile(snapshot, confirmed_snapshot, manifest_decision_rows(manifests))
     excluded = {(x['collection'], x['candidate_id']) for x in checked['matched_decisions'] + checked['held']}
     # Historical decisions remain excluded even if their submission was later superseded.
     excluded.update((x['collection'], x['candidate_id']) for x in snapshot['decisions'])

@@ -8,7 +8,7 @@ existing publication safeguards and recheck the deployed public record.
 import hashlib
 import json
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.manifest_integrity import reviewed_digest
 
 
@@ -28,7 +28,7 @@ def plan(snapshot, confirmed_snapshot, manifests, public_records):
         if not isinstance(row,dict) or not isinstance(row.get('candidate_id'),str) or row['candidate_id'] in rows:
             raise ValueError('Audit candidate identities are incomplete or duplicated')
         rows[row['candidate_id']]=row
-    checked=reconcile(snapshot,confirmed_snapshot,{k:v.get('records',[]) for k,v in manifests.items()})
+    checked=reconcile(snapshot,confirmed_snapshot,manifest_decision_rows(manifests))
     outcomes=[]
     for held in checked['held']:
         if held['collection']=='corpus-audit':

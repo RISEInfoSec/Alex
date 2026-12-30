@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.heartbeat_evidence import verify as verify_heartbeat
 from tools.content_review.lease import release
 from tools.content_review.lease_transition import RETIRED_TARGETS
@@ -50,7 +50,7 @@ def prepare(repo,review_head,main_head,heartbeat_head,native,snapshot,confirmed,
     verified=account(state,request,result_bytes,native_run,artifact,owner,run_id,at=now)
     if verified.get('status')!='already_accounted' or verified.get('receipt')!=source:
         raise ValueError('Accounted source receipt differs from verified artifact')
-    checked=reconcile(snapshot,confirmed,{k:v.get('records',[]) for k,v in inputs['reconciliation_manifests'].items()})
+    checked=reconcile(snapshot,confirmed,manifest_decision_rows(inputs['reconciliation_manifests']))
     receipt_path='config/content_review_run_receipts/'+run_id+'.json'
     if _git(repo,'ls-tree','-z',review_head,'--',receipt_path):raise ValueError('Run receipt already exists')
     updated=release(state,owner,run_id,at=now);updated['current_run']['application_status']='deferred'

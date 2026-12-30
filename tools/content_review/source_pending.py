@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.heartbeat_evidence import verify as verify_heartbeat
 from tools.content_review.lease import release
 from tools.content_review.lease_transition import RETIRED_TARGETS
@@ -59,7 +59,7 @@ def prepare(repo,review_head,main_head,heartbeat_head,native,snapshot,confirmed,
     if request.get('request_id')!=rid or digest({k:v for k,v in request.items() if k!='request_id'})!=rid:
         raise ValueError('Pending request identity differs')
     _verify_request_commit(repo,review_head,request_path,request_raw,request,{'head_sha':reservation_head})
-    checked=reconcile(snapshot,confirmed,{k:v.get('records',[]) for k,v in inputs['reconciliation_manifests'].items()})
+    checked=reconcile(snapshot,confirmed,manifest_decision_rows(inputs['reconciliation_manifests']))
     path='config/content_review_run_receipts/'+run_id+'.json'
     if _git(repo,'ls-tree','-z',review_head,'--',path):raise ValueError('Run receipt already exists')
     failed=discovery['status']=='source_run_failed'

@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.lifecycle import GATES, current_pass, evaluate, instant, record_attempt
 from tools.content_review.source_gate_stage import prepare as stage_source
 from tools.content_review.stage_summary import derive, validate_summary
@@ -91,7 +91,7 @@ def prepare(repo, snapshot, confirmed, inputs, ledger, state, owner, run_id, col
                'source_review_commit': inputs['review_commit'], 'source_main_commit': inputs['main_commit'],
                'source_receipt': row['preflight']['checks'][gate]['evidence']['source_receipt'],
                'provider_requests': 0, 'paid_requests': 0, 'openalex_requests': 0, 'publication_approved': False}
-    d1 = reconcile(snapshot, confirmed, {k: v.get('records', []) for k, v in inputs['reconciliation_manifests'].items()})
+    d1 = reconcile(snapshot, confirmed, manifest_decision_rows(inputs['reconciliation_manifests']))
     objects = {manifest_path: proposal['manifest'], ledger_path: updated_ledger, stage_path: status,
                state_path: updated_state, receipt_path: receipt}
     return {'status': 'prepared', 'files': {path: json.dumps(value, ensure_ascii=False, indent=2)+'\n' for path, value in objects.items()},
