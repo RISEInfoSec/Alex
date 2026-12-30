@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.heartbeat_evidence import verify as verify_heartbeat
 from tools.content_review.lease import release
 from tools.content_review.lease_transition import RETIRED_TARGETS
@@ -85,7 +85,7 @@ def prepare(repo,review_head,main_head,heartbeat_head,native,snapshot,confirmed,
     made=instant(record.get('checked_at'))
     if not made or not started<=made<=now:raise ValueError('Source retention checkpoint time invalid')
     inputs=load_inputs(repo,review_head,main_head)
-    checked=reconcile(snapshot,confirmed,{k:v.get('records',[]) for k,v in inputs['reconciliation_manifests'].items()})
+    checked=reconcile(snapshot,confirmed,manifest_decision_rows(inputs['reconciliation_manifests']))
     if any(x.get('collection')==collection and x.get('candidate_id')==candidate for x in snapshot['decisions']+checked['held']):
         raise ValueError('Reviewed candidate requires reconciliation')
     current=inputs['manifests'].get(collection) or {};rows=current.get('records',[])+current.get('preflight_records',[])

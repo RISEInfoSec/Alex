@@ -11,7 +11,7 @@ import hashlib
 import json
 
 from tools.content_review.corpus_audit_adapter import plan as current_plan
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.manifest_integrity import reviewed_digest
 from tools.content_review.verified_inputs import SHA, _git, _path_blob
 
@@ -81,7 +81,7 @@ def plan(repo, review_head, main_head, snapshot, confirmed_snapshot, manifests, 
             raise ValueError('Historical audit receipt candidate identity is ambiguous')
         index[candidate] = row
     original = current_plan(snapshot, confirmed_snapshot, manifests, public_records)
-    checked = reconcile(snapshot, confirmed_snapshot, {k:v.get('records', []) for k,v in manifests.items()})
+    checked = reconcile(snapshot, confirmed_snapshot, manifest_decision_rows(manifests))
     decisions = {x['candidate_id']:x for x in checked['matched_decisions'] if x['collection'] == 'corpus-audit'}
     subs = {x['id']:x for x in snapshot['submissions']}
     rows = {x['candidate_id']:x for x in manifests['corpus-audit']['records']}

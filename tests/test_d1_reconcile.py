@@ -140,6 +140,38 @@ def test_selection_excludes_decided_and_changed_content_without_mutating_manifes
     assert manifests == original
 
 
+def test_selection_reconciles_active_decisions_in_preflight_without_mutating_or_selecting_them():
+    snapshot, rows = fixture()
+    candidate = deepcopy(rows['weekly'][1])
+    candidate.update(decision='pending', document_type='research_paper', abstract='')
+    manifests = {'weekly': {'records': [rows['weekly'][0]], 'preflight_records': [candidate]}}
+    ledger = {'records': {'weekly:b': {'state': 'awaiting_initial_checks', 'first_seen_at': '2026-01-01'}}}
+    before = deepcopy((snapshot, manifests))
+    result = select_reconciled(snapshot, deepcopy(snapshot), manifests, ledger)
+    assert result['reconciliation']['counts']['matched'] == 2
+    assert result['reconciliation']['counts']['held'] == 0
+    assert result['selected'] == []
+    assert (snapshot, manifests) == before
+
+
+def test_selection_rejects_duplicate_identity_across_manifest_sections():
+    snapshot, rows = fixture()
+    manifests = {'weekly': {'records': rows['weekly'], 'preflight_records': [deepcopy(rows['weekly'][0])]}}
+    with pytest.raises(SnapshotError, match='Duplicate manifest candidate'):
+        select_reconciled(snapshot, deepcopy(snapshot), manifests, {'records': {}})
+
+
+def test_preflight_reviewed_content_change_remains_held():
+    snapshot, rows = fixture()
+    candidate = deepcopy(rows['weekly'][1])
+    candidate['content_sha256'] = 'c' * 64
+    manifests = {'weekly': {'records': [rows['weekly'][0]], 'preflight_records': [candidate]}}
+    result = select_reconciled(snapshot, deepcopy(snapshot), manifests, {'records': {}})
+    assert result['reconciliation']['counts']['matched'] == 1
+    assert result['reconciliation']['held'][0]['reason'] == 'reviewed_content_changed'
+    assert result['selected'] == []
+
+
 def test_selection_holds_unreviewed_candidates_in_a_submitted_batch():
     snapshot, rows = fixture()
     rows['weekly'].extend([

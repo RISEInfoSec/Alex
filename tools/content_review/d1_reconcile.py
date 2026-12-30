@@ -89,6 +89,21 @@ def _review_batch(collection, row):
     return (number + 19) // 20
 
 
+def manifest_decision_rows(manifests):
+    """Include both sections the Site can review; never silently drop either."""
+    _require(isinstance(manifests, dict), 'Invalid selection manifests')
+    result = {}
+    for collection, manifest in manifests.items():
+        _require(isinstance(manifest, dict), 'Invalid selection manifests')
+        records = manifest.get('records', [])
+        preflight = manifest.get('preflight_records', [])
+        _require(isinstance(records, list) and isinstance(preflight, list), 'Invalid manifest section')
+        # reconcile() validates each row and rejects duplicate identities across
+        # the combined sections before it associates any human decision.
+        result[collection] = records + preflight
+    return result
+
+
 def reconcile(snapshot, confirmed_snapshot, manifests):
     """Return a plan, never publication authority or a mutation.
 
@@ -196,8 +211,7 @@ def select_reconciled(snapshot, confirmed_snapshot, manifests, ledger, *, limit=
 
     _require(isinstance(manifests, dict) and all(isinstance(v, dict) for v in manifests.values()),
              'Invalid selection manifests')
-    checked = reconcile(snapshot, confirmed_snapshot,
-                        {k: v.get('records', []) for k, v in manifests.items()})
+    checked = reconcile(snapshot, confirmed_snapshot, manifest_decision_rows(manifests))
     decided = {(d['collection'], d['candidate_id']): d['decision'] for d in checked['matched_decisions']}
     held = {(d['collection'], d['candidate_id']) for d in checked['held']}
     # The Site writers protect every recorded decision, including a decision

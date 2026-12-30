@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.heartbeat_evidence import verify as verify_heartbeat
 from tools.content_review.source_accounting import prepare as account
 from tools.content_review.verified_inputs import SHA,_git,_path_blob,load_inputs
@@ -64,7 +64,7 @@ def prepare(repo,review_head,main_head,heartbeat_head,snapshot,confirmed,request
         if json.loads(prior)!=accounted['receipt']:raise ValueError('Existing source receipt differs from verified evidence')
         return {'status':'already_accounted','writes':0}
     if existing:raise ValueError('Source receipt already exists; reconcile before retrying')
-    checked=reconcile(snapshot,confirmed,{k:v.get('records',[]) for k,v in inputs['reconciliation_manifests'].items()})
+    checked=reconcile(snapshot,confirmed,manifest_decision_rows(inputs['reconciliation_manifests']))
     files={WORKER:json.dumps(accounted['state'],ensure_ascii=False,indent=2)+'\n',
            receipt_path:json.dumps(accounted['receipt'],ensure_ascii=False,indent=2)+'\n'}
     blobs={}

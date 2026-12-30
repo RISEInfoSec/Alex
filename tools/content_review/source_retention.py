@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.heartbeat_evidence import verify as verify_heartbeat
 from tools.content_review.lifecycle import instant
 from tools.content_review.manifest_integrity import reviewed_digest, validate_update
@@ -90,7 +90,7 @@ def prepare(repo, review_head, main_head, heartbeat_head, snapshot, confirmed, r
         or (item['status'] == 'retrieved' and not item['evidence'])):
         raise ValueError('Source candidate result is incomplete')
 
-    checked = reconcile(snapshot, confirmed, {k: v.get('records', []) for k, v in inputs['reconciliation_manifests'].items()})
+    checked = reconcile(snapshot, confirmed, manifest_decision_rows(inputs['reconciliation_manifests']))
     for decision in checked['matched_decisions'] + checked['held']:
         if decision.get('collection') == collection and decision.get('candidate_id') == candidate_id:
             raise ValueError('Current private review decision or reconciliation hold prevents retention')

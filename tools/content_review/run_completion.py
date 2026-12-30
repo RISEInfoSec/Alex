@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.duplicate_evidence import audit
 from tools.content_review.heartbeat_evidence import verify as verify_heartbeat
 from tools.content_review.lease import release
@@ -98,7 +98,7 @@ def prepare(repo, review_head, main_head, heartbeat_head, native, snapshot, conf
             raise ValueError('Pending source reservation cannot be preserved')
     inputs = load_inputs(repo, review_head, main_head)
     manifests = inputs['reconciliation_manifests']
-    checked = reconcile(snapshot, confirmed_snapshot, {k: v.get('records', []) for k, v in manifests.items()})
+    checked = reconcile(snapshot, confirmed_snapshot, manifest_decision_rows(manifests))
     # Historical decisions remain authoritative even after a later submission
     # supersedes them; the independent Site writer applies the same hold.
     decision_keys = {(x['collection'], x['candidate_id']) for x in snapshot['decisions']}

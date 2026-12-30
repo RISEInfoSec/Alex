@@ -26,6 +26,18 @@ def test_read_only_inspection_rechecks_heads_and_reports_no_processing():
     assert 'private-token' not in json.dumps(result)
 
 
+def test_read_only_inspection_includes_reviewed_preflight_records():
+    from tests.test_d1_reconcile import fixture
+    data, rows = fixture()
+    heads = {'review': 'a' * 40, 'main': 'b' * 40}
+    manifests = {'weekly': {'records': [rows['weekly'][0]], 'preflight_records': [rows['weekly'][1]]}}
+    result = inspect('.', 'private-token', heads_reader=lambda _: heads,
+        snapshot_reader=lambda _: (data, deepcopy(data)),
+        inputs_reader=lambda *args: {'reconciliation_manifests': manifests})
+    assert result['counts']['matched'] == 2 and result['counts']['held'] == 0
+    assert result['lease_verified'] is False and result['candidate_processing'] is False
+
+
 def test_changed_remote_head_or_changed_d1_snapshot_fails_closed():
     heads = {'review': 'a' * 40, 'main': 'b' * 40}
     changed = {'review': 'c' * 40, 'main': 'b' * 40}

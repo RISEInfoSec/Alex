@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 
-from tools.content_review.d1_reconcile import reconcile
+from tools.content_review.d1_reconcile import manifest_decision_rows, reconcile
 from tools.content_review.duplicate_stage import propose_checkpoint
 from tools.content_review.lifecycle import GATES, current_pass, evaluate, instant, record_attempt
 from tools.content_review.stage_summary import derive, validate_summary
@@ -111,7 +111,7 @@ def prepare(snapshot, confirmed_snapshot, inputs, ledger, state, owner, run_id,
     # This fingerprint stays in coordinator memory, not in the public receipt.
     sources = inputs.get('reconciliation_manifests')
     if sources is None:sources = {k: v for k, v in inputs['manifests'].items() if k != 'apwg'}
-    normalized = {k: v.get('records', []) for k, v in sources.items()}
+    normalized = manifest_decision_rows(sources)
     d1 = reconcile(snapshot, confirmed_snapshot, normalized)
     objects = {manifest_path: stage['manifest'], ledger_path: updated_ledger, stage_path: status,
                state_path: updated_state, receipt_path: receipt}
