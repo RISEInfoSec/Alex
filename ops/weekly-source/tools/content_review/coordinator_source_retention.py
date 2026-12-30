@@ -5,6 +5,7 @@ No source request is repeated and the result does not pass a candidate gate.
 """
 from datetime import datetime,timezone
 import re
+import hashlib
 
 from tools.content_review.coordinator_heartbeat import HeartbeatKeeper
 from tools.content_review.coordinator_heartbeat_transport import DetachedHeartbeatPulse,read_heads,fetch_heads,REVIEW,MAIN,HEARTBEAT
@@ -17,6 +18,22 @@ from tools.content_review.verified_inputs import SHA
 
 ID=re.compile(r'^[a-zA-Z0-9-]{1,100}$')
 RECEIPT=re.compile(r'^config/content_review_source_checkpoints/[0-9a-f]{64}\.json$')
+
+
+def verify_extraction(evidence, meta, native_id, artifact_id, now):
+    """Bind Site-verified ZIP bytes to the metadata observed during planning."""
+    from tools.content_review.source_plan import archive_digest
+    source = evidence['native_run']
+    artifact = evidence['artifact']
+    archive = archive_digest(meta, artifact_id, native_id, source.get('head_sha'), now)
+    if (not archive or archive != artifact.get('archive_sha256')
+            or source.get('id') != native_id or artifact.get('id') != artifact_id
+            or artifact.get('run_id') != native_id
+            or meta['name'] != f"content-review-source-{native_id}-{source.get('run_attempt')}"
+            or hashlib.sha256(evidence['result_bytes']).hexdigest() != artifact.get('sha256')):
+        raise ValueError('Source archive or extracted result binding differs')
+    # prepare_retention then checks this result hash against the protected
+    # receipt and the unique accounting entry, along with the full result.
 
 
 def retain(repo,token,review_head,main_head,owner,run_id,source_run_id,artifact_id,collection,candidate_id,*,heads=read_heads,fetch=fetch_heads,
@@ -32,6 +49,9 @@ def retain(repo,token,review_head,main_head,owner,run_id,source_run_id,artifact_
         raise ValueError('Heartbeat outcome unconfirmed; reconcile before retrying')
     # The Site owns heartbeat renewal while it reads the artifact.
     evidence=artifact_reader(token,review_head,main_head,owner,run_id,source_run_id,artifact_id)
+    if owner == 'weekly-source-processing':
+        from tools.content_review.weekly_source_gates import artifact_metadata
+        verify_extraction(evidence, artifact_metadata(run_id, artifact_id), source_run_id, artifact_id, clock())
     pulse=pulse_factory(repo,token,review_head,main_head,owner,run_id)
     with keeper_factory(pulse) as keeper:
         refs=heads(repo)

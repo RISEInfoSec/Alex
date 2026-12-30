@@ -80,11 +80,13 @@ def test_inconsistent_accounting_never_advances(change):
 
 def test_retention_only_for_live_bound_digest_and_reachable_origin():
     keys=['fresh','expired','missing','wrong_head','wrong_digest','unreachable']
-    entries={k:{'artifact_id':i+1,'native_run_id':10,'artifact_sha256':'d'*64} for i,k in enumerate(keys)}
+    entries={k:{'artifact_id':i+1,'native_run_id':10,'artifact_sha256':'c'*64,
+                'result_sha256':'c'*64,'archive_sha256':'d'*64} for i,k in enumerate(keys)}
     origins={k:ORIGIN if k!='unreachable' else HEAD for k in keys}
     def metadata(run,aid):
         if aid==3:return None
         return {'id':aid,'workflow_run':{'id':10,'head_sha':HEAD if aid==4 else ORIGIN},
+                'size_in_bytes':800,'name':'content-review-source-10-1',
                 'expired':aid==2,'expires_at':(NOW+timedelta(hours=1)).isoformat(),
                 'digest':'sha256:'+('e' if aid==5 else 'd')*64}
     assert available_retention(entries,origins,{ORIGIN},NEXT,NOW,reader=metadata)=={'fresh':entries['fresh']}

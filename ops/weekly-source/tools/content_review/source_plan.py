@@ -6,6 +6,7 @@ before publishing the immutable request; no OpenAlex or DOI lookup is allowed.
 """
 from copy import deepcopy
 from datetime import datetime,timezone
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -57,6 +58,10 @@ def _unretained_source_results(repo, review_head, state, selected, manifests):
             result.get('request_id')!=request_id or result.get('status')!='complete' or result.get('read_only') is not True or
             not isinstance(result.get('records'),list)):
             raise ValueError('Accounted source evidence is unavailable or inconsistent')
+        # Reproduce the source worker's result.json encoding from the protected
+        # result. A receipt alone never substitutes for live Site verification.
+        result_bytes = (json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)+'\n').encode()
+        result_sha256 = hashlib.sha256(result_bytes).hexdigest()
         for item in selected:
             manifest=manifests.get(item['collection']) or {};rows=manifest.get('records',[])+manifest.get('preflight_records',[])
             matches=[row for row in rows if row.get('candidate_id')==item['candidate_id']]
@@ -72,8 +77,31 @@ def _unretained_source_results(repo, review_head, state, selected, manifests):
                 pending[(item['collection'],item['candidate_id'])]={'request_id':request_id,
                     'artifact_id':entry.get('artifact_id'),'native_run_id':entry.get('native_run_id'),
                     'artifact_sha256':entry.get('artifact_sha256'),
+                    'result_sha256':result_sha256,
                     'result_status':evidence[0].get('status')}
     return pending
+
+def archive_digest(meta, artifact_id, native_id, head, now):
+    """Select a live GitHub ZIP bound to the exact workflow and reservation."""
+    from tools.content_review.lifecycle import instant
+    if not isinstance(meta, dict) or not isinstance(meta.get('workflow_run'), dict):
+        return None
+    workflow = meta['workflow_run']
+    expiry = instant(meta.get('expires_at'))
+    size = meta.get('size_in_bytes')
+    digest = meta.get('digest')
+    if (type(meta.get('id')) is not int or meta['id'] != artifact_id
+            or type(workflow.get('id')) is not int or workflow['id'] != native_id
+            or not isinstance(head, str) or not re.fullmatch(r'[0-9a-f]{40}', head)
+            or workflow.get('head_sha') != head or meta.get('expired') is not False
+            or not expiry or (expiry-now).total_seconds() <= 180
+            or type(size) is not int or not 0 < size <= 8 * 1024 * 1024
+            or not isinstance(meta.get('name'), str)
+            or not re.fullmatch(rf'content-review-source-{native_id}-[1-9][0-9]*', meta['name'])
+            or not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)):
+        return None
+    return digest[7:]
+
 
 def available_retention(pending, origins, reachable, run_id, now, *, reader=None, budget_seconds=12):
     """Unavailable/expired artifacts remain historically requested, not re-retrievable.
@@ -82,7 +110,6 @@ def available_retention(pending, origins, reachable, run_id, now, *, reader=None
     guards remain authoritative. Bound the metadata phase independently.
     """
     from time import monotonic
-    from tools.content_review.lifecycle import instant
     if reader is None:
         from tools.content_review.weekly_source_gates import artifact_metadata as reader
     deadline = monotonic() + budget_seconds
@@ -96,14 +123,14 @@ def available_retention(pending, origins, reachable, run_id, now, *, reader=None
         if type(aid) is not int or aid < 1 or type(native) is not int or native < 1:
             continue
         meta = reader(run_id,aid)
-        if not isinstance(meta,dict) or not isinstance(meta.get('workflow_run'),dict):
-            continue
-        expiry = instant(meta.get('expires_at'))
-        if (meta.get('id') == aid and meta['workflow_run'].get('id') == native
-                and meta['workflow_run'].get('head_sha') == origins[key] and meta.get('expired') is False
-                and expiry and (expiry-now).total_seconds() > 180
-                and re.fullmatch(r'[0-9a-f]{64}',entry.get('artifact_sha256') or '')
-                and meta.get('digest') == 'sha256:'+entry['artifact_sha256']):
+        # The account records the digest of result.json. GitHub reports the ZIP.
+        # The Site verifies the ZIP and extraction. The coordinator checks both
+        # digests independently before preparing any candidate write.
+        archive = archive_digest(meta, aid, native, origins[key], now)
+        if (archive and entry.get('archive_sha256', archive) == archive
+                and isinstance(entry.get('artifact_sha256'), str)
+                and entry.get('result_sha256') == entry['artifact_sha256']
+                and re.fullmatch(r'[0-9a-f]{64}', entry['artifact_sha256'])):
             available[key] = entry
     return available
 
