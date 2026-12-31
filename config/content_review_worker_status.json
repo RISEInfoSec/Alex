@@ -8,12 +8,7 @@
   "global_low_watermark": 100,
   "soups_min_ready_batches": 0,
   "last_error": "reconciliation_hold",
-  "lease": {
-    "owner": "weekly-source-processing",
-    "run_id": "9f69f0b8-0c98-832b-bffa-88368b965375",
-    "acquired_at": "2026-12-31T00:18:21.893609+00:00",
-    "expires_at": "2026-12-31T00:48:21.893609+00:00"
-  },
+  "lease": null,
   "instructions": "docs/content_review_background_worker.md",
   "source_counts": {
     "weekly": 3,
@@ -734,7 +729,7 @@
   },
   "current_run": {
     "run_id": "9f69f0b8-0c98-832b-bffa-88368b965375",
-    "application_status": "running",
+    "application_status": "deferred",
     "started_at": "2026-12-31T00:17:03.130841+00:00",
     "scheduled_for": "2026-12-31T00:17:00+00:00",
     "observed_at": "2026-12-31T00:18:21.893609+00:00",
@@ -767,7 +762,9 @@
         "origin_run_id": "44458171-96bc-832b-b438-21b27872e77d",
         "charged_to_current_run": false
       }
-    ]
+    ],
+    "application_completed_at": "2026-12-31T00:21:37.225974+00:00",
+    "receipt": "config/content_review_run_receipts/9f69f0b8-0c98-832b-bffa-88368b965375.json"
   },
   "last_heartbeat_at": "2026-12-31T00:18:21.893609+00:00",
   "latest_publication_reconciliation": "config/content_review_publication_reconciliation/fcbcca29-9450-8326-8498-14d4caf66f3e.json",
@@ -1603,6 +1600,14 @@
       "expires_at": "2026-12-30T23:49:33.030129+00:00",
       "status": "released",
       "released_at": "2026-12-30T23:21:47.496027+00:00"
+    },
+    {
+      "owner": "weekly-source-processing",
+      "run_id": "9f69f0b8-0c98-832b-bffa-88368b965375",
+      "acquired_at": "2026-12-31T00:18:21.893609+00:00",
+      "expires_at": "2026-12-31T00:48:21.893609+00:00",
+      "status": "released",
+      "released_at": "2026-12-31T00:21:37.225974+00:00"
     }
   ],
   "run_history": [
