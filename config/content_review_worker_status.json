@@ -8,7 +8,12 @@
   "global_low_watermark": 100,
   "soups_min_ready_batches": 0,
   "last_error": "reconciliation_hold",
-  "lease": null,
+  "lease": {
+    "owner": "weekly-source-processing",
+    "run_id": "3cec299f-8a2c-832b-ac1a-3ecc992a80c2",
+    "acquired_at": "2026-12-31T01:22:44.611536+00:00",
+    "expires_at": "2026-12-31T01:52:44.611536+00:00"
+  },
   "instructions": "docs/content_review_background_worker.md",
   "source_counts": {
     "weekly": 3,
@@ -99,7 +104,7 @@
     "source_release_holds": 6
   },
   "priority": "Protect human review time; complete mechanical preflight before manual relevance review.",
-  "last_started_at": "2026-12-31T00:17:03.130841Z",
+  "last_started_at": "2026-12-31T01:21:23.830092Z",
   "upstream_weekly_inventory": {
     "records": 4041,
     "preserved_initial_identities": 4041,
@@ -728,45 +733,31 @@
     "additional_removed_record_corrected": 1
   },
   "current_run": {
-    "run_id": "9f69f0b8-0c98-832b-bffa-88368b965375",
-    "application_status": "deferred",
-    "started_at": "2026-12-31T00:17:03.130841+00:00",
-    "scheduled_for": "2026-12-31T00:17:00+00:00",
-    "observed_at": "2026-12-31T00:18:21.893609+00:00",
+    "run_id": "3cec299f-8a2c-832b-ac1a-3ecc992a80c2",
+    "application_status": "running",
+    "started_at": "2026-12-31T01:21:23.830092+00:00",
+    "scheduled_for": "2026-12-31T01:17:00+00:00",
+    "observed_at": "2026-12-31T01:22:44.611536+00:00",
     "request_counts": {
       "source": 0,
       "paid": 0,
       "openalex": 0
     },
-    "pending_source_request": null,
     "scheduler": {
       "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
-      "observed_at": "2026-12-31T00:18:21.893609+00:00",
+      "observed_at": "2026-12-31T01:22:44.611536+00:00",
       "is_enabled": true,
       "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
       "last_run": {
-        "id": "9f69f0b8-0c98-832b-bffa-88368b965375",
+        "id": "3cec299f-8a2c-832b-ac1a-3ecc992a80c2",
         "recorded_status": "in_progress",
-        "scheduled_for": "2026-12-31T00:17:00Z",
-        "started_at": "2026-12-31T00:17:03.130841Z",
+        "scheduled_for": "2026-12-31T01:17:00Z",
+        "started_at": "2026-12-31T01:21:23.830092Z",
         "completed_at": null
       }
-    },
-    "accounted_source_requests": [
-      {
-        "request_id": "d476a86626c159e122565fece01a154e8a68a9954964eb46f367e606cf5e8ca9",
-        "artifact_id": 18287016276,
-        "artifact_sha256": "adc52ba7b7adc5950e7b044af9938155ef0bde44d4c06aaa24ac740524678bfa",
-        "native_run_id": 52861046775,
-        "requests": 20,
-        "origin_run_id": "44458171-96bc-832b-b438-21b27872e77d",
-        "charged_to_current_run": false
-      }
-    ],
-    "application_completed_at": "2026-12-31T00:21:37.225974+00:00",
-    "receipt": "config/content_review_run_receipts/9f69f0b8-0c98-832b-bffa-88368b965375.json"
+    }
   },
-  "last_heartbeat_at": "2026-12-31T00:18:21.893609+00:00",
+  "last_heartbeat_at": "2026-12-31T01:22:44.611536+00:00",
   "latest_publication_reconciliation": "config/content_review_publication_reconciliation/fcbcca29-9450-8326-8498-14d4caf66f3e.json",
   "openalex_owner_hold": {
     "retry_not_before": null,
@@ -3983,6 +3974,45 @@
       },
       "application_completed_at": "2026-12-30T23:21:47.496027+00:00",
       "receipt": "config/content_review_run_receipts/44458171-96bc-832b-b438-21b27872e77d.json"
+    },
+    {
+      "run_id": "9f69f0b8-0c98-832b-bffa-88368b965375",
+      "application_status": "deferred",
+      "started_at": "2026-12-31T00:17:03.130841+00:00",
+      "scheduled_for": "2026-12-31T00:17:00+00:00",
+      "observed_at": "2026-12-31T00:18:21.893609+00:00",
+      "request_counts": {
+        "source": 0,
+        "paid": 0,
+        "openalex": 0
+      },
+      "pending_source_request": null,
+      "scheduler": {
+        "id": "Automation_cf4416f7ec8881919355fc7406f9fc40",
+        "observed_at": "2026-12-31T00:18:21.893609+00:00",
+        "is_enabled": true,
+        "schedule": "BEGIN:VEVENT\nDTSTART;TZID=America/Toronto:20261123T201700\nRRULE:FREQ=HOURLY;INTERVAL=1\nEND:VEVENT",
+        "last_run": {
+          "id": "9f69f0b8-0c98-832b-bffa-88368b965375",
+          "recorded_status": "in_progress",
+          "scheduled_for": "2026-12-31T00:17:00Z",
+          "started_at": "2026-12-31T00:17:03.130841Z",
+          "completed_at": null
+        }
+      },
+      "accounted_source_requests": [
+        {
+          "request_id": "d476a86626c159e122565fece01a154e8a68a9954964eb46f367e606cf5e8ca9",
+          "artifact_id": 18287016276,
+          "artifact_sha256": "adc52ba7b7adc5950e7b044af9938155ef0bde44d4c06aaa24ac740524678bfa",
+          "native_run_id": 52861046775,
+          "requests": 20,
+          "origin_run_id": "44458171-96bc-832b-b438-21b27872e77d",
+          "charged_to_current_run": false
+        }
+      ],
+      "application_completed_at": "2026-12-31T00:21:37.225974+00:00",
+      "receipt": "config/content_review_run_receipts/9f69f0b8-0c98-832b-bffa-88368b965375.json"
     }
   ],
   "source_attempts": {
